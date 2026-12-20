@@ -1,9 +1,9 @@
-{% extends "base.html" %}{% block body %}
+{% extends "base.html" %}{% from "part2/_board_item.html" import citem %}{% block body %}
 <div class="head"><h1>🖼️ {{ b['name'] }}</h1><div>
 <button type="button" class="btn ghost sm" onclick="document.getElementById('helpModal').showModal()">❓ How to use</button>
 <form method="post" action="{{ url_for('board_arrange', bid=b['id']) }}" style="display:inline"><button class="btn ghost sm">🧹 Tidy up</button></form>
 <button type="button" class="btn sm" onclick="document.getElementById('shareModal').showModal()">🔗 Share</button>
-<details class="mb-more"><summary class="btn ghost sm">⋯ More</summary><div class="mb-more-pop"><button type="button" class="btn ghost sm" onclick="document.getElementById('renameModal').showModal()">✏️ Rename</button> <form method="post" action="{{ url_for('board_duplicate', bid=b['id']) }}" style="display:inline"><button class="btn ghost sm">⧉ Duplicate</button></form> <form method="post" action="{{ url_for('board_save_colours', bid=b['id']) }}" style="display:inline"><button class="btn ghost sm" title="Add every colour swatch on this board to your Brand Kit">🎨 Save colours to Brand Kit</button></form>  <a class="btn ghost sm" href="{{ url_for('moodboards') }}">All boards</a>
+<details class="mb-more"><summary class="btn ghost sm">⋯ More</summary><div class="mb-more-pop"><button type="button" class="btn ghost sm" onclick="document.getElementById('renameModal').showModal()">✏️ Rename</button> <form method="post" action="{{ url_for('board_duplicate', bid=b['id']) }}" style="display:inline"><button class="btn ghost sm">⧉ Duplicate</button></form> <form method="post" action="{{ url_for('board_save_colours', bid=b['id']) }}" style="display:inline"><button class="btn ghost sm" title="Add every colour swatch on this board to your Brand Kit">🎨 Save colours to Brand Kit</button></form> <a class="btn ghost sm" href="{{ url_for('board_png', bid=b['id']) }}" title="The whole board as one picture, big enough to print — to send a photographer, a printer or a client">🖼️ Save as a picture</a> <a class="btn ghost sm" href="{{ url_for('board_xlsx', bid=b['id']) }}" title="Every table on this board as one Excel file, plus a sheet for the colours, notes and shot list">📊 Download as Excel</a> <a class="btn ghost sm" href="{{ url_for('moodboards') }}">All boards</a>
 <form method="post" action="{{ url_for('board_delete', bid=b['id']) }}" style="display:inline" onsubmit="return confirm('Delete this whole board?')"><button class="btn danger sm">Delete board</button></form></div></details></div></div>
 <p class="muted">{{ b['description'] }} <span class="mb-desk">Drag any card to move it, drag the corner to resize, <b>double-click a card to edit its text</b>. Changes save as you go.</span><span class="mb-touch">Drag cards to move them, <b>double-tap one to edit</b>, use − / + to zoom. Changes save as you go.</span></p>
 
@@ -24,25 +24,25 @@
 <div class="overlay-head"><b style="margin-right:auto;padding-left:4px">❓ How mood boards work</b><button type="button" class="btn ghost sm" onclick="document.getElementById('helpModal').close()">✕ Close</button></div>
 <div class="overlay-body">
 <ul style="margin:0;padding-left:20px;line-height:1.9;font-size:13.5px">
-<li><b>Add anything</b> — use the buttons above the canvas to drop in an image (upload or paste a URL), a sticky note, a colour swatch, or a link.</li>
-<li><b>Move it</b> — press and drag any card anywhere on the canvas. It saves instantly, no save button needed.</li>
+<li><b>Add anything</b> — use the buttons above the canvas to drop in an image (upload or paste a URL), a sticky note, a colour swatch, or a link. You can also drag files straight onto the board.</li>
+<li><b>Your spreadsheet works here</b> — drag an Excel file (.xlsx) or a CSV onto the board and each sheet becomes a table you can type into. Every table goes back out as Excel or CSV, and <b>⋯ More → Download as Excel</b> gives you the whole board as one workbook.</li>
+<li><b>Move it</b> — press and drag any card anywhere on the canvas. It saves instantly, no save button needed. While you drag, a pink line appears when a card lines up with another one.</li>
+<li><b>Pick several at once</b> — drag across empty board to lasso a group, or hold <b>Shift</b> and click to add cards one at a time. Drag any of them and the whole group moves together.</li>
+<li><b>Line them up</b> — with more than one card picked, a small bar appears: line up their edges, space them out evenly, make them the same size, send one behind another, copy them or delete them.</li>
 <li><b>Resize it</b> — drag the little triangle in a card's bottom-right corner.</li>
-<li><b>Bring to front</b> — just click or drag a card; it automatically layers above the others.</li>
 <li><b>Edit it</b> — double-click a card to change its text, colour or link in place. Double-click an image card to swap the picture itself.</li>
-<li><b>Zoom &amp; pan</b> — use the <b>− / + </b> buttons, type a percentage in the Zoom box and press Enter (or Ctrl/Cmd + scroll) to zoom the canvas, and scroll or drag the background to pan around a big board.</li>
+<li><b>Colour a note</b> — pick a note and press the half-circle button to turn it into a coloured sticky.</li>
+<li><b>Take the colours out of a photo</b> — pick one picture and press the dropper button. Debut reads five colours straight off it and pins them under the photo with their codes, so you never have to eyedrop a shade in another app and type it back in. Tap a swatch to copy its code, and <b>⋯ More → Save colours to Brand Kit</b> keeps the ones you like.</li>
+<li><b>Send the board to someone</b> — <b>⋯ More → Save as a picture</b> gives you the whole wall as one image, big enough to print, for a photographer, a printer or a client who will never log in.</li>
+<li><b>Paste a picture</b> — copy a photo anywhere on your phone or computer and press <b>Ctrl+V</b> (<b>Cmd+V</b> on a Mac) with the board open. It lands where your pointer is.</li>
+<li><b>Changed your mind?</b> — <b>Ctrl+Z</b> undoes a move, a resize, a copy or a delete. <b>Ctrl+Shift+Z</b> puts it back.</li>
+<li><b>Keys</b> — arrow keys nudge what you have picked (hold <b>Shift</b> to move a single pixel), <b>Ctrl+D</b> copies it, <b>Delete</b> removes it, <b>Ctrl+A</b> picks everything, <b>Esc</b> puts it down.</li>
+<li><b>Zoom &amp; pan</b> — use the <b>− / + </b> buttons in the board's bottom-right corner, type a percentage and press Enter (or Ctrl/Cmd + scroll) to zoom, and scroll or drag the background to pan around a big board.</li>
 <li><b>Tidy up</b> — the "🧹 Tidy up" button re-stacks every card into a neat grid if things get messy.</li>
 <li><b>Not sure where to start?</b> — go back to <a href="{{ url_for('moodboards') }}">All boards</a> and pick one of the ready-made boards. Every piece is editable.</li>
 </ul>
 </div>
 </dialog>
-
-<div class="mb-zoombar">
-<button type="button" class="btn ghost sm" onclick="zoomBy(-0.1)" title="Zoom out">−</button>
-<label class="muted" style="display:inline-flex;align-items:center;gap:4px">Zoom <input id="zoomLabel" class="zoomin" type="number" min="25" max="300" step="5" value="100" inputmode="numeric" aria-label="Zoom percent, type a number and press Enter"> %</label>
-<button type="button" class="btn ghost sm" onclick="zoomBy(0.1)" title="Zoom in">+</button>
-<button type="button" class="btn ghost sm" onclick="zoomReset()" title="Reset zoom">Reset</button>
-<span class="muted mb-zoom-tip" style="margin-left:10px">Tip: Ctrl/Cmd + scroll to zoom</span>
-</div>
 
 <dialog id="photoModal" class="overlay-modal" style="max-width:760px"><div class="overlay-head"><button type="button" class="btn ghost sm" onclick="document.getElementById('photoModal').close()">✕ Close</button></div><div class="overlay-body">
 <h2 style="margin:0 0 4px">📷 Find real photos</h2><p class="muted" style="margin:0 0 10px">Search free photos, tap one to add it to this board. The photographer's credit is saved as the caption.</p>
@@ -59,39 +59,181 @@ fetch("/moodboards/"+BID+"/photos?q="+encodeURIComponent(q)).then(function(r){re
 document.getElementById("phForm").onsubmit=function(e){e.preventDefault();go()};
 document.getElementById("photoModal").addEventListener("close",function(){if(window._phAdded)location.reload()})})()</script>
 <div class="mb-toolbar">
-<form method="post" action="{{ url_for('board_add', bid=b['id']) }}" enctype="multipart/form-data"><input type="hidden" name="kind" value="upload"><input type="file" name="file" multiple accept="image/*" id="mb-file" style="display:none" onchange="this.form.submit()">
-<button type="button" class="btn sm" onclick="document.getElementById('mb-file').click()">🖼️ Upload image</button></form>
+<form method="post" action="{{ url_for('board_add', bid=b['id']) }}" enctype="multipart/form-data" id="mb-upform"><input type="hidden" name="kind" value="upload"><input type="file" name="file" multiple accept="image/*,.xlsx,.xlsm,.csv,.tsv,.txt" id="mb-file" style="display:none" onchange="this.form.submit()">
+<button type="button" class="btn sm" onclick="document.getElementById('mb-file').click()">🖼️ Picture or 📊 Excel</button></form>
 <button type="button" class="btn sm" onclick="document.getElementById('photoModal').showModal();phInit()">📷 Find real photos</button>
+{% if ai and canwrite %}<button type="button" class="btn sm" onclick="toggle('mb-ai')">✨ Build it for me</button>{% endif %}
+{# Note and Colour are what a mood board is mostly made of, so they stay out here. The other seven
+   used to sit alongside them: eleven buttons across the top of the screen, which on a phone filled
+   four rows and pushed the wall itself below the fold — you arrived at a board and saw only tools.
+   They are one tap away now on any screen, and the row reads as a row. #}
 <button type="button" class="btn ghost sm" onclick="toggle('mb-note')">📝 Note</button>
 <button type="button" class="btn ghost sm" onclick="toggle('mb-color')">🎨 Colour</button>
+<button type="button" class="btn ghost sm mb-moretools" id="mbMoreTools" aria-expanded="false" aria-controls="mbTools" onclick="var t=document.getElementById('mbTools');var on=t.classList.toggle('on');this.setAttribute('aria-expanded',on);this.textContent=on?'▴ Fewer tools':'＋ More tools';">＋ More tools</button>
+<div class="mb-secondary" id="mbTools">
 <button type="button" class="btn ghost sm" onclick="toggle('mb-link')">🔗 Link</button>
 <button type="button" class="btn ghost sm" onclick="toggle('mb-image')">🌐 Image URL</button>
+<button type="button" class="btn ghost sm" onclick="toggle('mb-shape')">⬛ Shape</button>
+{% if canwrite %}<button type="button" class="btn ghost sm" onclick="toggle('mb-conn')">↗ Connect two</button>{% endif %}
+<button type="button" class="btn ghost sm" onclick="toggle('mb-table')">▦ Table</button>
+<button type="button" class="btn ghost sm" onclick="toggle('mb-todo')">☑️ Checklist</button>
+<button type="button" class="btn ghost sm" onclick="toggle('mb-heading')">🔠 Heading</button>
 </div>
+</div>
+{% if ai and canwrite %}
+<div id="mb-ai" class="mb-pop" style="display:none">
+<form method="post" action="{{ url_for('board_generate', bid=b['id']) }}" enctype="multipart/form-data">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<p class="muted" style="margin:0 0 8px;max-width:46ch">Deb builds a wall from what it already knows about your business — a palette with real colour codes, how the words should sound, what to photograph, what to avoid, and a shot list. Everything is yours to move, change or throw away. It will not put a price or a number on the wall that you have not given it.</p>
+<label class="sr-only" for="mb-ai-brief">What is this board for</label>
+<input id="mb-ai-brief" name="brief" maxlength="400" placeholder="What is it for? e.g. shaadi season gifting, or the new winter menu">
+<p class="muted" style="margin:10px 0 4px;max-width:46ch">Got your products in a spreadsheet? Add it and Deb builds the board around your real items, prices and dates — and pins the sheet up next to them.</p>
+<label class="btn ghost sm" for="mb-ai-sheet" style="display:inline-block">📊 Add a spreadsheet (optional)</label>
+<input id="mb-ai-sheet" name="sheet" type="file" accept=".xlsx,.xlsm,.csv,.tsv,.txt" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden" onchange="var n=this.files&&this.files[0]?this.files[0].name:'';document.getElementById('mb-ai-sheetname').textContent=n?'Using '+n:'';">
+<span id="mb-ai-sheetname" class="muted" style="font-size:12px;margin-left:8px"></span>
+<div style="margin-top:10px"><button class="btn sm">Build it ({{ aicost }} credits)</button></div>
+</form></div>
+{% endif %}
+{% if canwrite %}
+<div id="mb-conn" class="mb-pop" style="display:none">
+<p class="muted" style="margin:0 0 8px;max-width:44ch">An arrow that stays joined to both pieces. Move either one and it follows. Click an arrow on the board to remove it.</p>
+<label class="sr-only" for="connLabel">Words along the arrow</label>
+<input id="connLabel" maxlength="60" placeholder="Words along it (optional) — e.g. leads to">
+<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+<button type="button" class="btn sm" onclick="startConnect('arrow');toggle('mb-conn')">↗ Arrow</button>
+<button type="button" class="btn ghost sm" onclick="startConnect('line');toggle('mb-conn')">— Line</button>
+<button type="button" class="btn ghost sm" onclick="startConnect('dashed');toggle('mb-conn')">⋯ Dashed</button>
+</div></div>
+{% endif %}
 <div id="mb-note" class="mb-pop" style="display:none"><form method="post" action="{{ url_for('board_add', bid=b['id']) }}"><input type="hidden" name="kind" value="note"><textarea name="content" rows="2" placeholder="Type a note or copy idea…" required autofocus></textarea><button class="btn sm">Add note</button></form></div>
 <div id="mb-color" class="mb-pop" style="display:none"><form method="post" action="{{ url_for('board_add', bid=b['id']) }}"><input type="hidden" name="kind" value="color"><input type="color" name="content" value="#7c5cd6" style="width:56px"><input name="caption" placeholder="Name (e.g. Primary)"><button class="btn sm">Add colour</button></form></div>
 <div id="mb-link" class="mb-pop" style="display:none"><form method="post" action="{{ url_for('board_add', bid=b['id']) }}"><input type="hidden" name="kind" value="link"><input type="url" name="content" placeholder="https://…" required autofocus><input name="caption" placeholder="Caption (optional)"><button class="btn sm">Add link</button></form></div>
 <div id="mb-image" class="mb-pop" style="display:none"><form method="post" action="{{ url_for('board_add', bid=b['id']) }}"><input type="hidden" name="kind" value="image"><input type="url" name="content" placeholder="https://…/photo.jpg" required autofocus><input name="caption" placeholder="Caption (optional)"><button class="btn sm">Add image</button></form></div>
+<div id="mb-shape" class="mb-pop" style="display:none"><form method="post" action="{{ url_for('board_add', bid=b['id']) }}"><input type="hidden" name="kind" value="shape">
+<select name="shape" aria-label="Shape"><option value="rect">▭ Box</option><option value="ellipse">⬭ Circle</option><option value="diamond">◇ Diamond</option><option value="arrow">➜ Arrow</option><option value="line">— Line</option><option value="star">★ Star</option></select>
+<input name="label" placeholder="Label inside it (optional)" maxlength="120"><input type="color" name="colour" value="#7c5cd6" style="width:56px" aria-label="Colour"><button class="btn sm">Add it</button>
+<small class="muted" style="display:block;margin-top:6px">Drag it where you want it, and drag the corner to size it. An arrow can be stretched between any two things on the board.</small></form></div>
+<div id="mb-table" class="mb-pop" style="display:none"><form method="post" action="{{ url_for('board_add', bid=b['id']) }}"><input type="hidden" name="kind" value="table">
+<textarea name="content" rows="4" placeholder="Paste a selection straight from Excel, Sheets or Numbers &#8212; or type it, one row per line, columns split by |&#10;&#10;Idea | Channel | When&#10;Kulhad box | Instagram | Sunday" required></textarea>
+<input name="caption" placeholder="Title (optional)"><button class="btn sm">Add table</button>
+<small class="muted" style="display:block;margin-top:6px">The first row becomes the header.</small></form></div>
+<div id="mb-todo" class="mb-pop" style="display:none"><form method="post" action="{{ url_for('board_add', bid=b['id']) }}"><input type="hidden" name="kind" value="todo">
+<textarea name="content" rows="4" placeholder="One per line.&#10;Shoot the kulhads&#10;[x] Write the caption" required></textarea>
+<input name="caption" placeholder="Title (optional)"><button class="btn sm">Add checklist</button>
+<small class="muted" style="display:block;margin-top:6px">Start a line with [x] for something already done. You can tick them on the board.</small></form></div>
+<div id="mb-heading" class="mb-pop" style="display:none"><form method="post" action="{{ url_for('board_add', bid=b['id']) }}"><input type="hidden" name="kind" value="heading">
+<input name="content" placeholder="Section title" maxlength="160" required><button class="btn sm">Add heading</button></form></div>
 
 {% if not items %}<div class="card" style="margin-top:14px"><b>This board is empty</b><p class="muted">Use the buttons above to add your first image, note, colour or link. Everything you add can be dragged anywhere on the canvas below.</p></div>{% endif %}
 
-<div class="mcanvas-wrap" id="canvasWrap"><div class="mcanvas" id="canvas" data-topz="{{ (items|map(attribute='z')|max) if items else 1 }}" style="transform-origin:0 0">
-{% for i in items %}<div class="citem" data-id="{{ i['id'] }}" data-kind="{{ i['kind'] }}" style="left:{{ i['x'] }}px;top:{{ i['y'] }}px;width:{{ i['w'] }}px;height:{{ i['h'] }}px;z-index:{{ i['z'] }}">
-<form method="post" action="{{ url_for('board_item_delete', iid=i['id']) }}" class="citem-del"><button class="btn danger sm" type="submit">✕</button></form>
-<div class="citem-body" data-content="{{ i['content'] }}" data-caption="{{ i['caption'] }}">
-{% if i['kind'] == 'image' %}<img src="{{ media(i['content']) }}" alt="" loading="lazy" draggable="false">{% if i['caption'] %}<div class="citem-cap">{{ i['caption'] }}</div>{% endif %}
-<button type="button" class="citem-replace" title="Replace this image" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation();document.getElementById('repl-{{ i['id'] }}').click()">🔄</button>
-<input type="file" id="repl-{{ i['id'] }}" accept="image/*" style="display:none" onchange="replaceImage({{ i['id'] }}, this)">
-{% elif i['kind'] == 'color' %}<div class="color" style="background:{{ i['content'] }};height:100%" onclick="copyTxt('{{ i['content'] }}',this)" title="Click to copy">{{ i['content'] }}<br>{{ i['caption'] }}</div>
-{% elif i['kind'] == 'note' %}<div class="citem-note">{{ i['content'] }}</div>
-{% else %}<div class="citem-note">🔗 <a href="{{ i['content'] }}" target="_blank" rel="noopener noreferrer">{{ i['caption'] or i['content']|truncate(40) }}</a></div>{% endif %}
-</div><div class="citem-resize"></div></div>{% endfor %}
+<p class="muted" id="connMsg" role="status" aria-live="polite" style="min-height:1.2em;margin:6px 0 0"></p>
+{# Zoom sits on the canvas, bottom right, where every tool that has a canvas puts it. It had a row
+   of its own above the board, with a line of tip text beside it, which on a phone meant two of the
+   first three rows on the screen were chrome and the wall itself started below the fold. #}
+<div class="mb-stage"><div class="mcanvas-wrap" id="canvasWrap"><div class="mcanvas" id="canvas" data-topz="{{ (items|map(attribute='z')|max) if items else 1 }}" style="transform-origin:0 0">
+{# The arrows live on their own layer under the cards. They are stored as the two pieces they join,
+   never as coordinates, so dragging either end keeps the arrow pointing at the right thing. #}
+<svg class="mconns" id="mconns" aria-hidden="true"><defs>
+<marker id="mcArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+<path d="M0,0 L10,5 L0,10 z" fill="currentColor"></path></marker></defs></svg>
+{# Words along an arrow go on their own layer above the cards. On the one layer they were drawn
+   under them, and since an arrow is usually short the label sat mostly behind a card, clipped. #}
+<svg class="mconns mconns-top" id="mconnsTop" aria-hidden="true"></svg>
+<script id="connData" type="application/json">[{% for c in conns %}{"id":{{ c['id'] }},"a":{{ c['a_id'] }},"b":{{ c['b_id'] }},"s":{{ c['style']|tojson }},"t":{{ c['label']|tojson }}}{{ "," if not loop.last }}{% endfor %}]</script>
+{% for i in items %}{{ citem(i, media(i['content']) if i['kind'] == 'image' else '', True) }}{% endfor %}
+</div></div>
+<div class="mb-zoombar" role="group" aria-label="Zoom">
+<button type="button" onclick="zoomBy(-0.1)" title="Zoom out" aria-label="Zoom out">−</button>
+<input id="zoomLabel" class="zoomin" type="number" min="25" max="300" step="5" value="100" inputmode="numeric" aria-label="Zoom percent, type a number and press Enter" title="Ctrl or Cmd and scroll also zooms">
+<button type="button" onclick="zoomBy(0.1)" title="Zoom in" aria-label="Zoom in">+</button>
+<button type="button" class="zb-reset" onclick="zoomReset()" title="Back to 100%" aria-label="Reset zoom">Reset</button>
 </div></div>
 {% endblock %}
 {% block scripts %}<script>
-function fixSwatchText(){document.querySelectorAll('.citem .color').forEach(function(e){var m=(e.style.background||'').match(/\d+/g);if(!m||m.length<3)return;var l=(0.299*m[0]+0.587*m[1]+0.114*m[2])/255;e.style.color=l>0.68?'#2b2442':'#fff';e.style.textShadow=l>0.68?'none':'0 1px 2px rgba(0,0,0,.35)';});}fixSwatchText();
-function copyLink(id,btn){var el=document.getElementById(id);el.select();copyTxt(el.value,btn);
+// An older copy of the swatch-label fix used to run here. It read e.style.background, which the
+// browser normalises to rgb(), weighed the channels the television way rather than the way
+// contrast is actually measured, and wrote its answer into the element's inline style - where it
+// quietly beat the class paintSwatches() sets further down. Two functions for one job, and the
+// wrong one winning. paintSwatches() is the only one now.
+// This brace was missing. Everything below it was being parsed as the body of copyLink, so the
+// whole block failed with "unexpected end of input" and toggle() never existed: every button on
+// the board's toolbar did nothing at all.
+function copyLink(id,btn){var el=document.getElementById(id);el.select();copyTxt(el.value,btn);}
 {% if request.args.get('share') %}document.addEventListener('DOMContentLoaded',function(){document.getElementById('shareModal').showModal();});{% endif %}
-function toggle(id){var el=document.getElementById(id);['mb-note','mb-color','mb-link','mb-image'].forEach(function(x){if(x!==id)document.getElementById(x).style.display='none';});el.style.display=el.style.display==='none'?'block':'none';}
+function toggle(id){var el=document.getElementById(id);['mb-note','mb-color','mb-link','mb-image','mb-shape','mb-table','mb-todo','mb-heading','mb-ai','mb-conn'].forEach(function(x){var o=document.getElementById(x);if(x!==id&&o)o.style.display='none';});el.style.display=el.style.display==='none'?'block':'none';}
+
+// ---------- boxes, arrows, tables and checklists ----------
+// Each of these keeps its own small JSON in the item's content. They are drawn here rather than in
+// the template so that an edit can repaint one card without reloading the page.
+// Whether this person may change anything. A viewer gets the same board without the handles.
+var CANW = {{ 'true' if canwrite else 'false' }};
+{% include 'part2/_board_rich.html' %}
+function paintAllRich(){document.querySelectorAll('.citem-rich').forEach(paintRich);paintSwatches();}
+paintAllRich();
+// Typing in a table cell saves that one cell when you leave it. Enter moves down rather than
+// putting a line break inside a cell, because that is what every spreadsheet does.
+document.addEventListener('focusout',function(e){
+  var td=e.target.closest&&e.target.closest('.bd-table [contenteditable]');if(!td)return;
+  var tbl=td.closest('.bd-table'),id=tbl.dataset.id,r=+td.dataset.r,c=+td.dataset.c;
+  var v=(td.textContent||'').trim();
+  if(td.dataset.was===v)return;
+  td.dataset.was=v;
+  fetch('/moodboards/item/'+id+'/cell',{method:'POST',credentials:'same-origin',
+    headers:{'Content-Type':'application/json','X-CSRFToken':window.CSRF||''},
+    body:JSON.stringify({r:r,c:c,v:v})})
+   .then(function(x){return x.json();}).then(function(j){
+      if(!j.ok)return;
+      // Keep the copy the canvas redraws from in step, or the next repaint undoes the edit.
+      var body=td.closest('.citem').querySelector('.citem-body');
+      try{var d=JSON.parse(body.dataset.content||'{}');d.rows[r][c]=v;body.dataset.content=JSON.stringify(d);}catch(err){}
+   }).catch(function(){});
+});
+document.addEventListener('focusin',function(e){
+  var td=e.target.closest&&e.target.closest('.bd-table [contenteditable]');
+  if(td)td.dataset.was=(td.textContent||'').trim();
+});
+document.addEventListener('keydown',function(e){
+  var td=e.target.closest&&e.target.closest('.bd-table [contenteditable]');if(!td)return;
+  if(e.key==='Enter'&&!e.shiftKey){
+    e.preventDefault();
+    var tbl=td.closest('.bd-table'),rows=[].slice.call(tbl.rows),i=+td.dataset.r,c=+td.dataset.c;
+    var next=rows[i+1]&&rows[i+1].cells[c];
+    if(next&&next.isContentEditable){next.focus();}else{td.blur();}
+  }else if(e.key==='Escape'){td.textContent=td.dataset.was||'';td.blur();}
+});
+// Rows and columns, added and removed at the corner of the table.
+document.addEventListener('click',function(e){
+  var b=e.target.closest&&e.target.closest('.bd-grid-ops button');if(!b)return;
+  b.disabled=true;
+  var fd=new FormData();fd.append('op',b.dataset.op);fd.append('csrf_token',window.CSRF||'');
+  fetch('/moodboards/item/'+b.dataset.id+'/grid',{method:'POST',credentials:'same-origin',
+    headers:{'X-CSRFToken':window.CSRF||''},body:fd})
+   .then(function(x){return x.json();}).then(function(j){
+      b.disabled=false;
+      if(j.ok)location.reload();
+      else if(j.error)alert(j.error);
+   }).catch(function(){b.disabled=false;});
+});
+
+// Ticking a box saves on the spot; the item is not otherwise touched.
+document.addEventListener('change',function(e){
+  var cb=e.target.closest('.bd-todo input[type=checkbox]');if(!cb)return;
+  var id=cb.dataset.id,i=cb.dataset.i,span=cb.parentElement.querySelector('span');
+  cb.disabled=true;
+  fetch('/moodboards/'+id+'/todo',{method:'POST',credentials:'same-origin',
+    headers:{'Content-Type':'application/json','X-CSRFToken':window.CSRF||''},body:JSON.stringify({i:+i})})
+   .then(function(r){return r.json();}).then(function(j){
+      cb.disabled=false;
+      if(j.ok){span.className=j.done?'done':'';
+        var b=cb.closest('.citem').querySelector('.citem-body');
+        try{var d=JSON.parse(b.dataset.content||'{}');d.items[+i].d=j.done;b.dataset.content=JSON.stringify(d);}catch(err){}}
+      else{cb.checked=!cb.checked;}
+   }).catch(function(){cb.disabled=false;cb.checked=!cb.checked;});
+});
+// Dragging the card must not start when someone is ticking a box or reading a table.
+document.addEventListener('pointerdown',function(e){
+  if(e.target.closest('.bd-todo input, .bd-todo label'))e.stopPropagation();
+},true);
 
 // ---------- show the how-to-use guide automatically the first time someone opens a board (not every time — just once per browser; the ❓ button always reopens it) ----------
 (function(){
@@ -141,29 +283,114 @@ async function replaceImage(iid,input){
 
 (function(){
 var canvas=document.getElementById('canvas');if(!canvas)return;
-var topz=parseInt(canvas.dataset.topz||'1',10);
-function place(el,x,y,w,h){el.style.left=x+'px';el.style.top=y+'px';if(w)el.style.width=w+'px';if(h)el.style.height=h+'px';}
-function save(el){api('/moodboards/item/'+el.dataset.id+'/place',{x:parseInt(el.style.left,10),y:parseInt(el.style.top,10),w:parseInt(el.style.width,10),h:parseInt(el.style.height,10),z:parseInt(el.style.zIndex,10)});}
-function bringFront(el){topz+=1;el.style.zIndex=topz;}
-canvas.querySelectorAll('.citem').forEach(function(item){
- var body=item.querySelector('.citem-body'), handle=item.querySelector('.citem-resize');
- body.addEventListener('pointerdown',function(e){
-  if(e.target.closest('a')||e.target.closest('.citem-replace')) return;
-  e.preventDefault();bringFront(item);
-  var sx=e.clientX,sy=e.clientY,ox=item.offsetLeft,oy=item.offsetTop;
-  function move(ev){var nx=Math.max(0,Math.round((ox+(ev.clientX-sx)/zoom)/10)*10),ny=Math.max(0,Math.round((oy+(ev.clientY-sy)/zoom)/10)*10);place(item,nx,ny);}
-  function up(){document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',up);save(item);}
-  document.addEventListener('pointermove',move);document.addEventListener('pointerup',up);
- });
- handle.addEventListener('pointerdown',function(e){
-  e.preventDefault();e.stopPropagation();bringFront(item);
-  var sx=e.clientX,sy=e.clientY,ow=item.offsetWidth,oh=item.offsetHeight;
-  function move(ev){var nw=Math.max(80,Math.round((ow+(ev.clientX-sx)/zoom)/10)*10),nh=Math.max(60,Math.round((oh+(ev.clientY-sy)/zoom)/10)*10);place(item,item.offsetLeft,item.offsetTop,nw,nh);}
-  function up(){document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',up);save(item);}
-  document.addEventListener('pointermove',move);document.addEventListener('pointerup',up);
- });
- body.addEventListener('dblclick',function(e){if(e.target.closest('.citem-replace'))return;e.preventDefault();e.stopPropagation();startEdit(item,body);});
+// ---------- arrows that stay joined ----------
+// Each arrow knows the two pieces it joins, not where they are. Every redraw works the geometry
+// out again from wherever the pieces now sit, so dragging a card drags its arrows with it.
+var BID2 = {{ b['id'] }};
+var CONNS = [], connMode = null;
+try{CONNS = JSON.parse(document.getElementById('connData').textContent || '[]');}catch(e){CONNS=[];}
+var svg = document.getElementById('mconns'), svgTop = document.getElementById('mconnsTop');
+
+function boxOf(id){
+  var el = canvas.querySelector('.citem[data-id="' + id + '"]');
+  if(!el) return null;
+  return {x:el.offsetLeft, y:el.offsetTop, w:el.offsetWidth, h:el.offsetHeight,
+          cx:el.offsetLeft+el.offsetWidth/2, cy:el.offsetTop+el.offsetHeight/2};
+}
+// Where the line should leave a card: the point on its edge facing the other card, so the arrow
+// touches the box rather than vanishing under it.
+function edge(from, to){
+  var dx = to.cx - from.cx, dy = to.cy - from.cy;
+  if(!dx && !dy) return {x:from.cx, y:from.cy};
+  var sx = dx ? (from.w/2) / Math.abs(dx) : Infinity, sy = dy ? (from.h/2) / Math.abs(dy) : Infinity;
+  var t = Math.min(sx, sy);
+  return {x:from.cx + dx*t, y:from.cy + dy*t};
+}
+function drawConns(){
+  if(!svg) return;
+  var defs = svg.querySelector('defs');
+  svg.innerHTML = ''; if(defs) svg.appendChild(defs);
+  svg.setAttribute('width', canvas.scrollWidth); svg.setAttribute('height', canvas.scrollHeight);
+  if(svgTop){svgTop.innerHTML=''; svgTop.setAttribute('width', canvas.scrollWidth); svgTop.setAttribute('height', canvas.scrollHeight);}
+  CONNS.forEach(function(c){
+    var A = boxOf(c.a), B2 = boxOf(c.b);
+    if(!A || !B2) return;                       // a piece was deleted in another tab
+    var p1 = edge(A, B2), p2 = edge(B2, A);
+    var g2 = document.createElementNS('http://www.w3.org/2000/svg','g');
+    g2.setAttribute('class','mconn'); g2.dataset.id = c.id;
+    var ln = document.createElementNS('http://www.w3.org/2000/svg','line');
+    ln.setAttribute('x1',p1.x); ln.setAttribute('y1',p1.y);
+    ln.setAttribute('x2',p2.x); ln.setAttribute('y2',p2.y);
+    if(c.s === 'dashed') ln.setAttribute('stroke-dasharray','8 7');
+    if(c.s !== 'line') ln.setAttribute('marker-end','url(#mcArrow)');
+    g2.appendChild(ln);
+    svg.appendChild(g2);
+    if(c.t && svgTop){
+      var tx = document.createElementNS('http://www.w3.org/2000/svg','text');
+      tx.setAttribute('x',(p1.x+p2.x)/2); tx.setAttribute('y',(p1.y+p2.y)/2 - 7);
+      tx.setAttribute('text-anchor','middle'); tx.textContent = c.t;
+      svgTop.appendChild(tx);
+    }
+  });
+}
+function connStatus(t){var el=document.getElementById('connMsg'); if(el) el.textContent = t || '';}
+function startConnect(style){
+  connMode = {style:style, a:null};
+  canvas.classList.add('connecting');
+  connStatus('Click the piece the arrow starts from.');
+}
+function stopConnect(){connMode=null;canvas.classList.remove('connecting');
+  canvas.querySelectorAll('.citem.cpick').forEach(function(e){e.classList.remove('cpick');});
+  connStatus('');}
+canvas.addEventListener('click', function(e){
+  if(!connMode) return;
+  var item = e.target.closest('.citem'); if(!item) return;
+  e.preventDefault(); e.stopPropagation();
+  var id = +item.dataset.id;
+  if(connMode.a === null){
+    connMode.a = id; item.classList.add('cpick');
+    connStatus('Now click the piece it points to. Press Escape to stop.');
+    return;
+  }
+  if(id === connMode.a){connStatus('Pick a different piece for the other end.');return;}
+  var label = (document.getElementById('connLabel')||{}).value || '';
+  fetch('/moodboards/'+BID2+'/connect',{method:'POST',credentials:'same-origin',
+    headers:{'Content-Type':'application/json','X-CSRFToken':window.CSRF||''},
+    body:JSON.stringify({a:connMode.a,b:id,style:connMode.style,label:label})})
+   .then(function(r){return r.json();}).then(function(j){
+      if(j.ok && !j.existing) CONNS.push({id:j.id,a:j.a,b:j.b,s:j.style,t:j.label});
+      stopConnect(); drawConns();
+      connStatus(j.error || (j.existing ? 'Those two are already joined.' : ''));
+   }).catch(function(){stopConnect();connStatus("Couldn't add the arrow.");});
+}, true);
+document.addEventListener('keydown', function(e){ if(e.key === 'Escape' && connMode) stopConnect(); });
+// Clicking an arrow removes it. There is nothing else to do to one, so a menu would be in the way.
+svg && svg.addEventListener('click', function(e){
+  var g2 = e.target.closest('.mconn'); if(!g2 || !CANW) return;
+  var id = +g2.dataset.id;
+  fetch('/moodboards/conn/'+id+'/delete',{method:'POST',credentials:'same-origin',
+    headers:{'X-Requested-With':'fetch','X-CSRFToken':window.CSRF||''}})
+   .then(function(){CONNS = CONNS.filter(function(c){return c.id !== id;}); drawConns();})
+   .catch(function(){});
 });
+window.addEventListener('resize', drawConns);
+// This whole block runs inside its own scope, so the toolbar's buttons - which are plain inline
+// onclick attributes in the markup - cannot see these by name unless they are handed out.
+window.startConnect = startConnect;
+window.stopConnect = stopConnect;
+// Draw once the cards have been laid out and the rich ones have painted, so the arrows meet the
+// edges the pieces actually ended up with rather than the sizes they started at.
+drawConns();
+requestAnimationFrame(drawConns);
+
+// Dragging, resizing and double-click-to-edit are wired in static/board.js, which owns them for
+// every piece — the ones drawn with the page and the ones that turn up later from a duplicate, a
+// paste or an undo — and which also handles selecting several and lining them up. place(), save()
+// and bringFront() lived here and were what the old per-item wiring called; board.js does all
+// three itself, in batches, so they have gone rather than sitting here with no caller.
+// Everything in this file is inside a function, so these two are handed over deliberately.
+window.mbDrawConns = drawConns;
+window.mbStartEdit = function(item, body){ startEdit(item, body); };
 
 function escapeHtml(s){var d=document.createElement('div');d.textContent=s||'';return d.innerHTML;}
 function startEdit(item,body){
@@ -174,6 +401,25 @@ function startEdit(item,body){
  if(kind==='note'){html='<textarea class="e-content" rows="4">'+escapeHtml(content)+'</textarea>';}
  else if(kind==='color'){html='<input class="e-content" type="color" value="'+escapeHtml(content||'#7c5cd6')+'" style="width:56px"><input class="e-caption" placeholder="Name" value="'+escapeHtml(caption)+'">';}
  else if(kind==='link'){html='<input class="e-content" type="url" placeholder="https://…" value="'+escapeHtml(content)+'"><input class="e-caption" placeholder="Caption" value="'+escapeHtml(caption)+'">';}
+ // The rich kinds are edited as the plain text they were typed as: rows split by |, one list item
+ // per line. Faster than a grid editor, and it is how the thing was written in the first place.
+ else if(kind==='shape'||kind==='table'||kind==='todo'||kind==='heading'){
+  var d={};try{d=JSON.parse(content||'{}')||{};}catch(e){d={};}
+  if(kind==='shape'){
+   var opts=[['rect','▭ Box'],['ellipse','⬭ Circle'],['diamond','◇ Diamond'],['arrow','➜ Arrow'],['line','— Line'],['star','★ Star']];
+   html='<select class="e-shape">'+opts.map(function(o){return '<option value="'+o[0]+'"'+(d.s===o[0]?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select>'+
+        '<input class="e-label" placeholder="Label (optional)" value="'+escapeHtml(d.t||'')+'">'+
+        '<input class="e-colour" type="color" value="'+escapeHtml(d.c||'#7c5cd6')+'" style="width:56px">';
+  } else if(kind==='heading'){
+   html='<input class="e-content" placeholder="Section title" value="'+escapeHtml(d.t||'')+'">';
+  } else if(kind==='table'){
+   html='<textarea class="e-content" rows="5" placeholder="One row per line, columns split by |">'+escapeHtml((d.rows||[]).map(function(r){return r.join(' | ');}).join('\n'))+'</textarea>'+
+        '<input class="e-caption" placeholder="Title (optional)" value="'+escapeHtml(caption)+'">';
+  } else {
+   html='<textarea class="e-content" rows="5" placeholder="One per line; [x] for done">'+escapeHtml((d.items||[]).map(function(x){return (x.d?'[x] ':'')+x.t;}).join('\n'))+'</textarea>'+
+        '<input class="e-caption" placeholder="Title (optional)" value="'+escapeHtml(caption)+'">';
+  }
+ }
  else{var urlVal=content&&content.indexOf('data:')!==0?content:'';html='<input class="e-content" type="url" placeholder="Paste a new image URL…" value="'+escapeHtml(urlVal)+'"><p class="muted" style="margin:4px 0;font-size:11px">Leave blank to keep the current picture — or close this and tap 🔄 on the card to upload a file instead.</p><input class="e-caption" placeholder="Caption" value="'+escapeHtml(caption)+'">';}
  var wrap=document.createElement('div');wrap.className='citem-editform';
  wrap.innerHTML=html+'<div style="margin-top:6px;display:flex;gap:6px"><button type="button" class="btn sm e-save">Save</button><button type="button" class="btn ghost sm e-cancel">Cancel</button></div><p class="e-err muted" style="color:var(--bad);display:none"></p>';
@@ -183,10 +429,55 @@ function startEdit(item,body){
  wrap.querySelector('.e-cancel').addEventListener('click',function(){wrap.remove();});
  wrap.querySelector('.e-save').addEventListener('click',async function(){
   var payload={content:(wrap.querySelector('.e-content')||{}).value,caption:(wrap.querySelector('.e-caption')||{}).value||''};
+  var sh=wrap.querySelector('.e-shape');
+  if(sh){payload.shape=sh.value;payload.label=(wrap.querySelector('.e-label')||{}).value||'';
+         payload.colour=(wrap.querySelector('.e-colour')||{}).value||'#7c5cd6';payload.content=sh.value;}
   var r=await api('/moodboards/item/'+item.dataset.id+'/edit',payload);
   if(!r.ok||(r.data&&r.data.error)){wrap.querySelector('.e-err').textContent=(r.data&&r.data.error)||'Could not save.';wrap.querySelector('.e-err').style.display='block';return;}
   location.reload();
  });
 }
 })();
-</script>{% endblock %}
+{% if canwrite %}
+// Drop a file straight onto the wall. Pictures and spreadsheets both go through the one upload the
+// toolbar button uses, so there is nothing new on the server to get out of step with it. Without
+// this, a person with a folder of shots and a price list had to find the right button for each.
+(function(){
+ var wrap=document.getElementById('canvasWrap'),form=document.getElementById('mb-upform');
+ if(!wrap||!form||!window.FormData)return;
+ var hint=document.createElement('div');
+ hint.className='mb-droppad';
+ hint.innerHTML='<b>Drop to add</b><span>Pictures land as pictures · .xlsx or .csv lands as a table</span>';
+ document.body.appendChild(hint);
+ var depth=0;
+ function place(){var r=wrap.getBoundingClientRect();
+  hint.style.left=r.left+'px';hint.style.top=r.top+'px';
+  hint.style.width=r.width+'px';hint.style.height=r.height+'px';}
+ function hasFiles(e){var t=e.dataTransfer;if(!t)return false;
+  // Dragging a card around the board is also a drag. Only a drag carrying files from outside the
+  // page should light the wall up, or every move of a note flashed the overlay.
+  var ty=t.types||[];for(var i=0;i<ty.length;i++)if(ty[i]==='Files')return true;return false;}
+ function show(on){if(on)place();hint.classList.toggle('on',!!on);}
+ wrap.addEventListener('dragenter',function(e){if(!hasFiles(e))return;e.preventDefault();depth++;show(true);});
+ wrap.addEventListener('dragover',function(e){if(!hasFiles(e))return;e.preventDefault();e.dataTransfer.dropEffect='copy';});
+ wrap.addEventListener('dragleave',function(e){if(!hasFiles(e))return;depth=Math.max(0,depth-1);if(!depth)show(false);});
+ wrap.addEventListener('drop',function(e){
+  if(!hasFiles(e))return;
+  e.preventDefault();depth=0;show(false);
+  var files=e.dataTransfer.files;if(!files||!files.length)return;
+  hint.classList.add('on');hint.innerHTML='<b>Adding '+files.length+' file'+(files.length>1?'s':'')+'…</b><span>Hold on.</span>';
+  var fd=new FormData();fd.append('kind','upload');fd.append('csrf_token',window.CSRF||'');
+  for(var i=0;i<files.length&&i<20;i++)fd.append('file',files[i]);
+  fetch(form.action,{method:'POST',credentials:'same-origin',headers:{'X-CSRFToken':window.CSRF||''},body:fd})
+   .then(function(){location.reload();})
+   .catch(function(){hint.innerHTML='<b>That did not upload</b><span>Try the button above the board instead.</span>';});
+ });
+ // A file dropped outside the wall would otherwise open in the browser and lose the board.
+ ['dragover','drop'].forEach(function(ev){document.addEventListener(ev,function(e){
+   if(hasFiles(e)&&!wrap.contains(e.target))e.preventDefault();});});
+})();
+{% endif %}
+</script>
+{# Loaded after the inline script, not before: it reaches for BOARD_ID, zoom, drawConns and
+   startEdit, all of which are declared above. #}
+<script src="{{ url_for('static', filename='board.js', v=ASSET_V) }}"></script>{% endblock %}

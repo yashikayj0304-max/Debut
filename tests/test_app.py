@@ -167,9 +167,10 @@ def test_free_plan_pages(app):
     for k in MODULES:
         want = 403 if k in MODULE_FEATURE else 200
         assert o.get(f"/m/{k}").status_code == want, k
-    for p in ("/app", "/calendar", "/moodboards", "/utm", "/ai", "/team", "/billing", "/account", "/search?q=ab"):
+    for p in ("/app", "/calendar", "/moodboards", "/utm", "/team", "/billing", "/account", "/search?q=ab"):
         assert o.get(p).status_code == 200, p
     assert o.get("/discover").status_code == 403
+    assert o.get("/ai").status_code == 403          # generating with AI is a paid action on every plan, Free included
     assert o.get("/billing").data.count(b'class="pill">Current plan') == 1
 
 
@@ -180,7 +181,11 @@ def test_free_ai_credits_and_seats(app, monkeypatch, mails):
         status_code = 200
         def json(self): return {"content": [{"type": "text", "text": "ok"}]}
     monkeypatch.setattr(views.requests, "post", lambda *a, **k: R())
+    # Free carries no AI in real life (see test_free_plan_pages and test_ai_features). This test is
+    # about seats and credit metering, so it gives Free a hypothetical 2 credits and the feature to
+    # spend them on, and checks the meter stops at the right place.
     monkeypatch.setitem(C.PLANS["free"], "ai_credits", 2)
+    monkeypatch.setitem(C.PLANS["free"], "features", C.PLANS["free"]["features"] | {"ai"})
     o = signup(app, "o@x.com")
     dbx(app, "UPDATE users SET email_verified=1")
     o.post("/team/invite", data=dict(email="v@x.com", role="viewer"))
@@ -225,13 +230,15 @@ def test_ai_metering(app, monkeypatch):
         status_code = 200
         def json(self): return {"content": [{"type": "text", "text": "[{\"title\":\"Post 1\",\"channel\":\"Instagram\",\"format\":\"Reel / Short\",\"publish_date\":\"2026-10-05\",\"copy\":\"hi\"},{\"title\":\"bad\",\"channel\":\"???\",\"publish_date\":\"nope\"}]"}]}
     monkeypatch.setattr(views.requests, "post", lambda *a, **k: calls.append(k) or R())
-    monkeypatch.setitem(C.PLANS["trial"], "ai_credits", 4)
+    # "report" is the heavy end of what is still generated on demand (2 credits); the festival
+    # calendar is published weekly for the whole industry now, so it is not a live task to meter.
+    monkeypatch.setitem(C.PLANS["trial"], "ai_credits", 3)
     o = signup(app, "o@x.com")
     dbx(app, "UPDATE users SET email_verified=1")
-    r = o.post("/api/ai", json=dict(task="calendar", product="Tea"))
-    assert r.status_code == 200 and r.get_json()["used"] == 3
-    assert o.post("/api/ai", json=dict(task="calendar")).status_code == 402   # 3+3 > 4
-    assert o.post("/api/ai", json=dict(task="social")).status_code == 200      # 3+1 <= 4
+    r = o.post("/api/ai", json=dict(task="report", product="Tea"))
+    assert r.status_code == 200 and r.get_json()["used"] == 2
+    assert o.post("/api/ai", json=dict(task="report")).status_code == 402      # 2+2 > 3
+    assert o.post("/api/ai", json=dict(task="social")).status_code == 200      # 2+1 <= 3
     assert o.post("/api/ai", json=dict(task="social")).status_code == 402
     assert len(calls) == 2
     txt = r.get_json()["text"]
@@ -630,7 +637,8 @@ def _as(app, email, ws, industry="general", kit="", monkey=None):
     return c
 
 
-def test_new_industry_modes_and_niche_modules(app):
+def test_new_industry_modes_and_niche_modules(app, monkeypatch):
+    monkeypatch.setattr(C, "ANTHROPIC_API_KEY", "k")   # the task list only renders where AI can run
     pb = _as(app, "pb@x.com", "Priya Personal Brand", "personal_brand", "1")
     d2c = _as(app, "d2c@x.com", "Glow D2C", "d2c", "1")
     fm = _as(app, "fm@x.com", "Snack FMCG", "fmcg", "1")
@@ -866,6 +874,10 @@ def test_client_report_and_share_link(app):
     o.post("/m/campaigns/save", data=dict(name="Diwali push", status="Live", budget="1000", spent="400", channel="Instagram"))
     o.post("/m/content_items/save", data=dict(title="Festive reel", channel="Instagram", status="Published", publish_date=f"{m}-10"))
     o.post("/m/leads/save", data=dict(name="Warm lead", stage="MQL"))
+    # The report counts leads by created_at, which the database fills in from its own clock - the
+    # one thing the suite's frozen clock cannot reach (it is a SQL DEFAULT CURRENT_TIMESTAMP). So a
+    # test about "this month" has to put the row in the month it is asking about.
+    dbx(app, "UPDATE leads SET created_at=? WHERE name='Warm lead'", (f"{m}-10 09:00:00",))
     page = o.get("/report").data.decode()
     for s in ("Report Co", "Sessions", "80%", "Diwali push", "Festive reel", "MQL: 1", "Print / save PDF"):
         assert s in page, s
@@ -1476,6 +1488,12 @@ def test_ai_live_web_research(app, monkeypatch):
     monkeypatch.setattr(C, "ANTHROPIC_API_KEY", "k")
     o = signup(app, "o@x.com"); dbx(app, "UPDATE users SET email_verified=1")
     seen = _claude(monkeypatch, [WEB_REPLY])
+    # The research-only tasks ship weekly by default, so their group is not offered to generate --
+    # but the "research this one for me" tick stays, because it applies to any on-demand task.
+    page = o.get("/ai").data.decode()
+    assert 'id="research"' in page and "Live research: market" not in page
+    # take them off the weekly list and the group comes back: one server setting, no code change
+    monkeypatch.setattr(C, "AI_TASKS_WEEKLY", C.AI_TASKS_WEEKLY - {"research_market", "research_competitor", "research_trends"})
     page = o.get("/ai").data.decode()
     assert "Live web research" in page and "Live research: market" in page and 'id="research"' in page
     # plain task: no tools, no sources
@@ -1486,7 +1504,8 @@ def test_ai_live_web_research(app, monkeypatch):
     assert tool["type"] == "web_search_20250305" and tool["name"] == "web_search" and tool["max_uses"] == 4 and tool["user_location"]["country"] == "IN"
     assert r["text"] == "Direct bookings are rising [1]. OTA fees are up." and r["used"] == 1 + 3
     assert [s["url"] for s in r["sources"]] == ["https://example.com/a", "https://example.com/b"] and "current facts" in seen[-1]["messages"][0]["content"]
-    # research-only tasks always search, and cost base + extra
+    # research-only tasks always search, and cost base + extra (reachable because the monkeypatch
+    # above took them off the weekly list; left on it they answer 404 -- see test_ai_features)
     r = o.post("/api/ai", json=dict(task="research_competitor", product="Grand Hotels")).get_json()
     assert seen[-1].get("tools") and r["used"] == 4 + 4
     # switched off / not enabled upstream / paused turns
@@ -4087,9 +4106,41 @@ def test_zoom_box_story_card_pmf_trial_and_badge(app):
 
 def test_icon_swap_leaves_attributes_and_code_alone():
     import icons
-    out = icons.swap('<a title="a>b \U0001F4C5" onclick="x>1?\'\U0001F525\':0">\U0001F4C5</a> \U0001F525 hi<script>var a="\U0001F525<svg></svg>";var b="\U0001F4C5";</script>')
+    out = icons.swap('<a title="a>b \U0001F4C5" onclick="x>1?\'✅\':0">\U0001F4C5</a> ✅ hi<script>var a="✅<svg></svg>";var b="\U0001F4C5";</script>')
     assert out.count('class="ic ') == 2 and 'title="a>b \U0001F4C5"' in out and 'role="img"' in out
-    assert 'var a="\U0001F525<svg></svg>";var b="\U0001F4C5";' in out
+    assert 'var a="✅<svg></svg>";var b="\U0001F4C5";' in out
+
+
+def test_feeling_emoji_are_left_as_emoji():
+    """Chrome becomes an icon; expression stays an emoji.
+
+    A line drawing of a flame at 15px is a grey teardrop, and it was standing in for the streak
+    counter on the home page. A wave hello, a clap and a heart carry feeling rather than meaning,
+    and there is nothing about them to make consistent.
+    """
+    import icons
+    for ch in "\U0001F525\U0001F44B✋❤\U0001F44F\U0001F64C\U0001F389":
+        assert ch not in icons.EMO, "%r should stay an emoji" % ch
+        assert icons.swap("<p>%s streak</p>" % ch) == "<p>%s streak</p>" % ch
+    # ...and the chrome ones still swap, so this is a line drawn, not the feature switched off.
+    assert 'class="ic ic-cal"' in icons.swap("<p>\U0001F4C5 Calendar</p>")
+
+
+def test_every_icon_has_a_rule_in_the_stylesheet():
+    """icons.py and the generated block in pop.css drift unless something checks.
+
+    The rules are served from the stylesheet rather than built per request, so an icon added to
+    icons.py without running `python icons.py` renders as nothing at all — an invisible gap where a
+    sidebar icon should be, on every page, with no error anywhere.
+    """
+    import icons
+    css = open(os.path.join(os.path.dirname(__file__), "..", "static", "pop.css"), encoding="utf-8").read()
+    assert ".ic{" in css
+    for name in set(icons.EMO.values()):
+        assert ".ic-%s{" % name in css, "no CSS for icon %r — run: python icons.py" % name
+    for name in icons.P:
+        assert ".ic-%s{" % name in css, "no CSS for icon %r — run: python icons.py" % name
+        assert name in set(icons.EMO.values()), "icon %r is drawn but nothing maps to it" % name
 
 
 def test_install_manifest_analytics_gestures(app):
@@ -4280,26 +4331,37 @@ def test_whatnow_suggests_from_the_real_state_of_the_workspace(app):
     assert "Decide the next step for Nykaa buyer" in seen and "Orders is at 10% of target" in seen
 
 
-def test_emoji_stay_inside_the_app_and_line_icons_stay_outside(app):
+def test_the_line_icon_set_is_used_inside_the_app_as_well_as_outside(app):
+    """The signed-in app used to be left out of the icon swap deliberately — these two tests pinned
+    that. It is reversed here: the whole product runs on the one icon set now.
+
+    The old split meant the marketing pages were drawn with a consistent set while every screen a
+    paying customer actually uses ran on raw emoji, which are a different size, weight, colour and
+    baseline on every operating system and cannot take the workspace's theme colour. One product
+    cannot be designed in two halves.
+    """
     out = app.test_client().get("/", headers={"X-Icons": "1"}).data.decode()
     assert 'class="ic ic-' in out                       # the public landing page uses the line-icon set
-    c = signup(app, "em@x.com")
-    inside = c.get("/app", headers={"X-Icons": "1"}).data.decode()
-    assert "🫠" in inside and 'class="ic ic-help' not in inside     # "Idk what to do" keeps its emoji
+    o = signup(app, "emo@x.com")
+    for u in ("/app", "/whatnow", "/calendar", "/m/tasks", "/moodboards", "/analytics", "/m/gtm_plans"):
+        body = re.sub(r"(?s)<script.*?</script>", "", o.get(u, headers={"X-Icons": "1"}).data.decode())
+        assert '<i class="ic ic-' in body, u
     pop = open(os.path.join(os.path.dirname(views.__file__), "static", "pop.css")).read()
     assert "--font-b" not in pop and "body{font-family" not in pop      # body text stays in the original Inter (headings stay Bricolage Grotesque)
     assert 'font:14px/1.55 "Inter"' in open(os.path.join(os.path.dirname(views.__file__), "static", "style.css")).read()
 
 
-def test_inside_the_app_keeps_emoji_and_only_public_pages_get_line_icons(app):
-    o = signup(app, "emo@x.com")
-    for u in ("/app", "/whatnow", "/calendar", "/m/tasks", "/moodboards", "/analytics", "/m/gtm_plans"):
-        page = o.get(u, headers={"X-Icons": "1"}).data.decode()
-        body = re.sub(r"(?s)<script.*?</script>", "", page)
-        assert '<i class="ic ic-' not in body, u
+def test_a_page_title_is_words_and_the_chrome_around_it_is_icons(app):
+    """Order matters in the after_request hook: the emoji at the front of a page title is stripped
+    first, then what is left becomes icons. Reversed, the stripper meets an <i> tag where the emoji
+    was, matches nothing, and every 34px heading in the app keeps a little icon in front of it.
+    """
+    o = signup(app, "ttl@x.com")
+    page = o.get("/moodboards", headers={"X-Icons": "1"}).data.decode()
+    h1 = re.search(r"<h1[^>]*>(.{0,40})", page).group(1)
+    assert "ic-" not in h1 and "\U0001F5BC" not in h1, h1
+    assert '<i class="ic ic-' in re.sub(r"(?s)<script.*?</script>", "", page)
     assert "\U0001FAE0 Idk what to do" in o.get("/app", headers={"X-Icons": "1"}).data.decode()
-    out = app.test_client().get("/login", headers={"X-Icons": "1"}).data.decode()
-    assert 'class="ic ic-' in out
 
 
 def test_vibe_picker_lives_in_the_top_bar_with_two_colour_palettes(app):
@@ -5409,17 +5471,25 @@ def test_the_live_numbers_show_up_on_every_screen_that_needs_them(app):
     for day, n in (("2026-10-25", "1000"), (S.today().isoformat(), "1180")):
         dbx(app, "INSERT INTO kpis (workspace_id, metric, channel, period, value) VALUES (?,?,?,?,?)",
             (wid, "Followers", "Instagram", day, n))
-    for i, d in enumerate(("2026-11-02", "2026-11-09", "2026-11-16")):
-        _published(app, o, f"Reel {i}", "Reel / Short", d, reach=5200, likes=210, saves=44)
-    big = _published(app, o, "Kulhad chai close-up", "Post", "2026-11-18", reach=910, likes=18, saves=2)
-    _published(app, o, "Shop front", "Post", "2026-11-11", reach=880, likes=15, saves=1)
+    # Last month, every time this is run. These dates used to be written out as November 2026, which
+    # meant the test was checking the calendar's current month by accident; the day the month turned
+    # over it started asking for a month the posts were not in, and failed.
+    last = S.today().replace(day=1) - dt.timedelta(days=1)
+    def _d(day):
+        return last.replace(day=day).isoformat()
+    for i, day in enumerate((2, 9, 16)):
+        _published(app, o, f"Reel {i}", "Reel / Short", _d(day), reach=5200, likes=210, saves=44)
+    big = _published(app, o, "Kulhad chai close-up", "Post", _d(18), reach=910, likes=18, saves=2)
+    _published(app, o, "Shop front", "Post", _d(11), reach=880, likes=15, saves=1)
 
     dash = o.get("/app").data.decode()
     assert "From Instagram" in dash and "1,180" in dash                 # headline on the first screen
     assert "reach per post" in dash
     assert "Reel / Short" in dash or "Monday" in dash                   # and what to do about it
 
-    cal = o.get("/calendar?y=2026&mth=11").data.decode()
+    # The month parameter is "m" — what the template's « and » links use. It was written as "mth"
+    # here, which the route ignores, so this only ever looked at whatever month it happened to be.
+    cal = o.get(f"/calendar?y={last.year}&m={last.month}").data.decode()
     assert "5.2k" in cal, "reach is not on the calendar chips"
 
     lst = o.get("/m/content_items").data.decode()

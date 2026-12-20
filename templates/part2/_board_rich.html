@@ -1,0 +1,71 @@
+{# The rich board items - boxes, arrows, tables, checklists, headings and colour swatches - drawn
+   from the small JSON each one stores. Included by both the editable board and the shared,
+   read-only one; a client opening a shared board used to see a table as a broken link with the raw
+   JSON of the spreadsheet as its text, because only this page knew how to draw one.
+   The page sets CANW before including this: true gives editable cells and the row/column controls,
+   false gives the same table to look at. #}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function shapeSVG(d){
+  var c=esc(d.c||'#7c5cd6'),s=d.s||'rect',body='';
+  if(s==='rect')    body='<rect x="3" y="3" width="94" height="94" rx="8" fill="'+c+'22" stroke="'+c+'" stroke-width="2.5"/>';
+  if(s==='ellipse') body='<ellipse cx="50" cy="50" rx="47" ry="47" fill="'+c+'22" stroke="'+c+'" stroke-width="2.5"/>';
+  if(s==='diamond') body='<polygon points="50,3 97,50 50,97 3,50" fill="'+c+'22" stroke="'+c+'" stroke-width="2.5"/>';
+  if(s==='star')    body='<polygon points="50,4 61,37 96,37 68,58 79,92 50,71 21,92 32,58 4,37 39,37" fill="'+c+'22" stroke="'+c+'" stroke-width="2.5"/>';
+  if(s==='arrow')   body='<line x1="4" y1="50" x2="86" y2="50" stroke="'+c+'" stroke-width="5" stroke-linecap="round"/><polygon points="96,50 80,41 80,59" fill="'+c+'"/>';
+  if(s==='line')    body='<line x1="4" y1="50" x2="96" y2="50" stroke="'+c+'" stroke-width="5" stroke-linecap="round"/>';
+  var label=d.t?'<div class="sh-label" style="color:'+c+'"><i>'+esc(d.t)+'</i></div>':'';
+  return '<div class="sh-wrap"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">'+body+'</svg>'+label+'</div>';
+}
+function tableHTML(d,cap,id){
+  // Cells are typed into where they sit. Retyping a whole table into a textarea to fix one word
+  // is not how anybody edits a table.
+  var r=d.rows||[];if(!r.length)return'';
+  var h=cap?'<div class="bd-cap">'+esc(cap)+'</div>':'';
+  h+='<table class="bd-table" data-id="'+id+'">';
+  r.forEach(function(row,i){h+='<tr>';row.forEach(function(cell,c){
+    var tag=i?'td':'th';
+    h+='<'+tag+(CANW?' contenteditable="true" data-r="'+i+'" data-c="'+c+'"':'')+'>'+esc(cell)+'</'+tag+'>';
+  });h+='</tr>';});
+  h+='</table>';
+  if(CANW)h+='<div class="bd-grid-ops"><button type="button" data-op="row+" data-id="'+id+'" title="Add a row">+ Row</button>'+
+    '<button type="button" data-op="row-" data-id="'+id+'" title="Remove the last row">– Row</button>'+
+    '<button type="button" data-op="col+" data-id="'+id+'" title="Add a column">+ Col</button>'+
+    '<button type="button" data-op="col-" data-id="'+id+'" title="Remove the last column">– Col</button>'+
+    '<a href="/moodboards/item/'+id+'/table.xlsx" title="Download this table as an Excel file">📊 Excel</a>'+
+    '<a href="/moodboards/item/'+id+'/table.csv" title="Download this table as a CSV file">CSV</a></div>';
+  return h;
+}
+function todoHTML(d,cap,id){
+  var it=d.items||[],h=cap?'<div class="bd-cap">'+esc(cap)+'</div>':'';
+  h+='<ul class="bd-todo">';
+  it.forEach(function(x,i){h+='<li><label><input type="checkbox" data-i="'+i+'" data-id="'+id+'"'+(x.d?' checked':'')+'><span'+(x.d?' class="done"':'')+'>'+esc(x.t)+'</span></label></li>';});
+  return h+'</ul>';
+}
+function paintRich(el){
+  var item=el.closest('.citem'),body=el.closest('.citem-body'),kind=el.dataset.kind,d={};
+  try{d=JSON.parse(body.dataset.content||'{}')||{};}catch(e){d={};}
+  var cap=body.dataset.caption||'';
+  if(kind==='shape')        el.innerHTML=shapeSVG(d);
+  else if(kind==='table')   el.innerHTML=tableHTML(d,cap,el.closest('.citem').dataset.id);
+  else if(kind==='todo')    el.innerHTML=todoHTML(d,cap,item.dataset.id);
+  else if(kind==='heading') el.innerHTML='<div class="bd-head">'+esc(d.t||'')+'</div>';
+}
+// A colour swatch writes its own hex across itself. White on a pale colour is unreadable, so the
+// label is flipped to ink wherever the swatch is light.
+function paintSwatches(){
+  document.querySelectorAll('.citem .color').forEach(function(el){
+    // The browser hands back a computed rgb() whatever was written inline, so read that rather
+    // than hoping the hex survived into the style attribute.
+    var m = /rgba?\(([^)]+)\)/.exec(getComputedStyle(el).backgroundColor || '');
+    if(!m) return;
+    var p2 = m[1].split(',').map(function(x){return parseFloat(x);});
+    function ch(v){v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4);}
+    var L = .2126*ch(p2[0]) + .7152*ch(p2[1]) + .0722*ch(p2[2]);
+    // 0.194, not 0.42. Above this the ink label reads better than the white one; below it, the
+    // white one does. The old figure left every mid-tone in between - a marigold, a Diwali orange -
+    // wearing white text at about 2.3 to 1, where ink would have given nearly 8 to 1. The number is
+    // where the two contrast ratios cross for this ink, and the worst case anywhere on the scale is
+    // then 4.3 to 1 rather than 1.1.
+    el.classList.toggle('on-light', L > .194);
+  });
+}

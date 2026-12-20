@@ -28,6 +28,7 @@
       <label>Offer or detail <span class="muted">(optional)</span><input id="st-offer" maxlength="120" placeholder="e.g. 20% off till Sunday"></label>
       <button type="button" class="btn" id="st-make">✨ Write it for me</button></details>
   </div>
+{% if cfg.ai %}<button type="button" class="btn ghost sm" id="st-rewrite" hidden>✨ Write this in my words</button>{% endif %}
   <p class="muted" id="st-msg" role="status" aria-live="polite">{% if cfg.ai %}Own ideas are written by AI in your brand voice (2 credits).{% else %}Templates are free and fully editable.{% endif %}</p>
   <div id="st-edit" class="st-editor"></div>
 </section>
@@ -43,9 +44,9 @@
   <label>Hashtags<input id="st-tags" placeholder="#diwali #giftbox"></label>
   <details class="st-adv"><summary>More options <span class="muted">· size, look, repeat, channels</span></summary>
     <div class="st-2"><label>Size<select id="st-size"><option value="4:5">4:5 feed (1080×1350)</option><option value="1:1">1:1 square (1080×1080)</option><option value="9:16">9:16 reel/story (1080×1920)</option><option value="16:9">16:9 landscape (1200×675)</option></select></label>
-  <label>Look<select id="st-theme"><option value="auto">Event colours (auto)</option><option value="bold">Bold dark</option><option value="brand">Brand colour</option><option value="light">Light</option><option value="sunset">Sunset</option><option value="mint">Mint</option><option value="mono">Mono + lime</option></select></label><label>Reel transition<select id="st-trans"><option value="push">Push (swipe)</option><option value="fade">Smooth fade</option><option value="zoom">Zoom in</option><option value="flash">Flash cut</option><option value="auto">Mix them</option><option value="none">None</option></select></label></div>
+  <label>Look<select id="st-theme"><option value="auto">Event colours (auto)</option><option value="bold">Bold dark</option><option value="brand">Brand colour</option><option value="light">Light</option><option value="sunset">Sunset</option><option value="mint">Mint</option><option value="mono">Mono + lime</option></select></label><label>Reel transition<select id="st-trans"><option value="auto">Mix them</option><option value="up">Scroll up</option><option value="whip">Whip</option><option value="glide">Glide</option><option value="wipe">Diagonal wipe</option><option value="push">Push (swipe)</option><option value="fade">Smooth fade</option><option value="zoom">Zoom in</option><option value="flash">Flash cut</option><option value="none">None</option></select></label></div>
   <div class="st-2"><label>Background colour<input type="color" id="st-c1" value="#6a3df0"></label><label>Accent colour<input type="color" id="st-c2" value="#fbbf24"></label></div><button type="button" class="btn ghost sm" id="st-c0">Back to event colours</button>
-  <label class="st-chk"><input type="checkbox" id="st-guides"> Show safe zone (Instagram buttons cover the edges)</label>
+  <label class="st-chk"><input type="checkbox" id="st-guides"> Show safe zone <span class="muted" id="st-guides-n">(Instagram buttons cover the edges)</span></label>
   <label>Repeat weekly<select id="st-rep"><option value="0">Just once</option><option value="3">For 4 weeks</option><option value="7">For 8 weeks</option></select></label>
   <div id="st-hooks" class="st-fmts" aria-label="Hook ideas"></div><div class="st-row"><select id="st-sets" aria-label="My hashtag sets"><option value="">My hashtag sets</option></select><button type="button" class="btn ghost sm" id="st-saveset">Save these as a set</button></div>
   <h2>One idea, every channel</h2><div id="st-vers" class="st-vers"></div>

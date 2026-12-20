@@ -14,6 +14,30 @@ caption ready to copy.</p></div>
 <code>APP_URL</code> points at your real site. Right now it is <code>{{ app_url }}</code>.</p></div>
 {% endif %}
 
+{% if waiting and role not in ('client','viewer') %}
+<div class="card" id="waiting">
+<h2 class="pub-h2">Planned, but not going anywhere yet</h2>
+<p class="muted" style="margin:4px 0 12px">{{ waiting|length }} piece{{ '' if waiting|length == 1 else 's' }} {{ 'is' if waiting|length == 1 else 'are' }} on your calendar with nothing lined up to send {{ 'it' if waiting|length == 1 else 'them' }}. Pick a time here and {{ 'it goes out on its own' if waiting|length == 1 else 'they go out on their own' }}{% if not accounts %} — or {{ 'arrives' if waiting|length == 1 else 'arrive' }} as a reminder with the caption ready, until an account is connected{% endif %}.</p>
+<ul class="plain pub-wait">
+{% for c in waiting %}
+<li class="pw-row">
+<div class="pw-what">{% if c['thumb'] %}<img class="pw-thumb" src="{{ c['thumb'] }}" alt="" loading="lazy">{% endif %}
+<div class="pw-text"><a href="{{ url_for('m_edit', key='content_items', rid=c['id']) }}"><b>{{ c['title']|truncate(54, true, '…') }}</b></a>
+<small class="muted">{{ c['publish_date'] }} · {{ c['channel'] or 'Instagram' }}{% if not (c['copy'] or '').strip() %} · no caption yet{% endif %}</small></div></div>
+<form method="post" action="{{ url_for('social.publishing_schedule', cid=c['id']) }}" class="pw-act">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ request.path }}">
+<label class="sr-only" for="pw{{ c['id'] }}">Date and time to post {{ c['title'] }}</label>
+<input id="pw{{ c['id'] }}" type="datetime-local" name="when" value="{{ c['publish_date'] }}T{{ best_when[11:16] if best_when else '18:30' }}" required>
+{% if where|length > 1 %}<label class="sr-only" for="pwp{{ c['id'] }}">Where to post {{ c['title'] }}</label><select id="pwp{{ c['id'] }}" name="platform">{% for k, lbl in where %}<option value="{{ k }}">{{ lbl }}</option>{% endfor %}</select>{% endif %}
+<button class="btn sm">Schedule</button>
+</form>
+</li>
+{% endfor %}
+</ul>
+{% if best_why %}<small class="muted">⏰ Times start at {{ best_why }}. Change any of them to whatever suits.</small>{% endif %}
+</div>
+{% endif %}
+
 <div class="card">
 <h2 class="pub-h2">Connected accounts</h2>
 {% if accounts %}
@@ -61,7 +85,7 @@ which LinkedIn reviews.</p>
 </div>
 <div class="card">
 <h3 style="margin:0 0 6px">Numbers from Instagram</h3>
-<p class="muted">Debut brings in your followers, reach and how each published post did, once a day. They land in the Results Log, so the Numbers page fills in without you typing anything.</p>
+<p class="muted">Debut brings in your followers, reach and how each published post did, once a day, for anything it posted on a connected account. They land in the Results Log, so the Numbers page fills in without you typing anything. For a post you put up by hand, <a href="{{ url_for('analytics') }}#bynumbers">put the numbers in yourself</a> — they count the same.</p>
 <form method="post" action="{{ url_for('social.publishing_refresh') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 <button class="btn ghost">Bring the numbers in now</button></form>
 {% if top %}
@@ -89,7 +113,7 @@ which LinkedIn reviews.</p>
 {% endfor %}
 </tbody></table>
 {% else %}
-<p class="muted">Nothing scheduled yet. Open any post and use <b>Post to Instagram</b>.</p>
+<p class="muted">Nothing scheduled yet. {% if waiting %}Pick a time against anything in <a href="#waiting">the list above</a>{% else %}Plan something on the calendar and it will show up here to schedule{% endif %}.</p>
 {% endif %}
 </div>
 {% endblock %}

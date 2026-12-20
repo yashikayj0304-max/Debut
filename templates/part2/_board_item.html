@@ -1,0 +1,33 @@
+{# One piece on a mood board.
+
+   Both the editable board and the shared read-only board draw their pieces from here, and so does
+   the server when it hands back a piece the canvas has just duplicated or brought back from a
+   delete. Three callers, one definition: before this, duplicating a piece meant reloading the whole
+   page, because the only description of what a piece looks like was inside a Jinja for-loop.
+
+   src   the picture's URL — the two boards address uploads differently (a signed-in board reads
+         them through media(), a shared link through a token), so the caller passes it in.
+   edit  whether this viewer may change anything. A viewer gets the same piece without the handles.
+#}
+{% macro citem(i, src='', edit=False, link_rel='noopener noreferrer', copy_fn='copyTxt') -%}
+<div class="citem" data-id="{{ i['id'] }}" data-kind="{{ i['kind'] }}" style="left:{{ i['x'] }}px;top:{{ i['y'] }}px;width:{{ i['w'] }}px;height:{{ i['h'] }}px;z-index:{{ i['z'] }}">
+{%- if edit %}<form method="post" action="{{ url_for('board_item_delete', iid=i['id']) }}" class="citem-del"><button class="btn danger sm" type="submit" aria-label="Delete this piece">✕</button></form>{% endif %}
+<div class="citem-body" data-content="{{ i['content'] }}" data-caption="{{ i['caption'] }}"{% if not edit %} style="cursor:default"{% endif %}>
+{%- if i['kind'] == 'image' %}<img src="{{ src }}" alt="{{ i['caption'] }}" loading="lazy"{% if edit %} draggable="false"{% else %} referrerpolicy="no-referrer"{% endif %}>{% if i['caption'] %}<div class="citem-cap">{{ i['caption'] }}</div>{% endif %}
+{%- if edit %}<button type="button" class="citem-replace" title="Replace this picture" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation();document.getElementById('repl-{{ i['id'] }}').click()">🔄</button>
+<input type="file" id="repl-{{ i['id'] }}" accept="image/*" style="display:none" onchange="replaceImage({{ i['id'] }}, this)">{% endif %}
+{#- background-color, not the background shorthand. With the shorthand some swatches - #ff8c1a and
+    #fff1d6 among them - painted as the card's own dark colour instead of theirs, so a palette came
+    out with holes in it. The longhand is honoured every time. #}
+{%- elif i['kind'] == 'color' %}<div class="color" style="background-color:{{ i['content'] }};height:100%"{% if copy_fn %} onclick="{{ copy_fn }}('{{ i['content'] }}',this)" title="Click to copy"{% endif %}>{{ i['content'] }}<br>{{ i['caption'] }}</div>
+{#- A note carries its sticky colour in its caption. Nothing else has ever read a note's caption —
+    the card shows the text and nothing more — so the field was free, and a colour kept there needs
+    no new column and travels through duplicate, restore and the shared board for free. It is only
+    read as a colour when every one of its six characters is a hex digit — "#diwali" is seven
+    characters long and starts with a hash, and a note captioned that would otherwise have been
+    painted in whatever colour a browser made of it. #}
+{%- elif i['kind'] == 'note' %}{% set sticky = i['caption'] if (i['caption']|length == 7 and i['caption'][0] == '#' and (i['caption'][1:]|lower|list|reject('in', '0123456789abcdef')|list|length == 0)) else '' %}<div class="citem-note{{ ' sticky' if sticky else '' }}"{% if sticky %} style="--sticky:{{ sticky }}"{% endif %}>{{ i['content'] }}</div>
+{%- elif i['kind'] in ('shape', 'table', 'todo', 'heading') %}<div class="citem-rich" data-kind="{{ i['kind'] }}"></div>
+{%- else %}<div class="citem-note">🔗 <a href="{{ i['content'] }}" target="_blank" rel="{{ link_rel }}">{{ i['caption'] or i['content']|truncate(40) }}</a></div>{% endif %}
+</div>{% if edit %}<div class="citem-resize" aria-hidden="true"></div>{% endif %}</div>
+{%- endmacro %}

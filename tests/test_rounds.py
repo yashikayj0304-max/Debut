@@ -248,8 +248,16 @@ def test_feedback_round_plain_words_and_findable_features(app):
     assert "＋ Invite" in app_html and "Import it instead" not in o.get("/calendar").data.decode()
     assert "Add to Google Calendar" in o.get("/calendar").data.decode()
     assert "Import your analytics" in o.get("/analytics").data.decode()
+    # the promise that Debut never posts on your behalf has to be on this page in both of its
+    # states: the weekly-research one (AI off) and the generate-it-now one (AI on)
+    import config as C2
     ai = o.get("/ai").data.decode()
-    assert "Nothing is posted anywhere" in ai
+    assert "nothing here is ever posted for you" in ai
+    C2.ANTHROPIC_API_KEY, old = "k", C2.ANTHROPIC_API_KEY
+    try:
+        assert "Nothing is posted anywhere" in o.get("/ai").data.decode()
+    finally:
+        C2.ANTHROPIC_API_KEY = old
     assert "Team cheers" in o.get("/kudos").data.decode() and "Live news" in o.get("/pulse").data.decode()
     t = o.get("/team").data.decode()
     assert "role-help" in t and "Freelancer view" in t
@@ -338,7 +346,7 @@ def test_post_it_now_flow(app):
     import datetime as dt, json as _j
     c = signup(app, "pn@x.com")
     h = {"X-CSRFToken": _tok(c)}
-    today = dt.date.today().isoformat()
+    today = S.today().isoformat()
     thumb = "data:image/jpeg;base64," + "A" * 200
     r = c.post("/studio/save", json={"title": "Launch day", "kind": "post", "channel": "Instagram", "date": today, "caption": "Hello\nBody", "hashtags": ["#a"], "thumb": thumb,
                                      "board": {"slides": [{"layout": "cover", "headline": "Hi", "img": "data:image/jpeg;base64,/9j/AAAA"}]}}, headers=h).get_json()
@@ -356,9 +364,13 @@ def test_post_it_now_flow(app):
     pm = c.get(f"/studio?item={rid}&post=1").data.decode(); assert '"post": true' in pm and "I posted it" in pm
     # done: published + numbers land in Results; junk numbers are ignored
     d = c.post("/studio/done", json={"rid": rid, "reach": "1200", "likes": "80", "saves": "x"}, headers=h).get_json()
-    assert d["ok"] and d["logged"] == 2
+    assert d["ok"] and d["logged"] == 1
     assert dbq(app, "SELECT status FROM content_items WHERE id=?", (rid,), one=True)["status"] == "Published"
-    assert dbq(app, "SELECT COUNT(*) n FROM kpis WHERE metric IN ('Reach','Likes')", one=True)["n"] == 2
+    # How a post did is kept with every other post's figures, not in the Results Log beside
+    # followers and orders: that split was why a number typed on one screen never reached another.
+    s = dbq(app, "SELECT * FROM post_stats WHERE content_id=?", (rid,), one=True)
+    assert (s["reach"], s["likes"], s["saves"]) == (1200, 80, 0)   # "x" is ignored, not stored
+    assert dbq(app, "SELECT COUNT(*) n FROM kpis WHERE metric IN ('Reach','Likes')", one=True)["n"] == 0
     # someone else's post can't be marked done
     o = signup(app, "pn2@x.com", ws="Other Co")
     assert o.post("/studio/done", json={"rid": rid}, headers={"X-CSRFToken": _tok(o)}).status_code == 404
@@ -391,7 +403,9 @@ def test_streak_freeze_forgives_one_missed_day(app):
     uid = dbq(app, "SELECT id FROM users WHERE email='sf@x.com'", one=True)["id"]
     dbx(app, "DELETE FROM audit_log WHERE workspace_id=?", (w,))
     def mark(offset):
-        d = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=5.5) - dt.timedelta(days=offset)).strftime("%Y-%m-%d 12:00:00")
+        # S.now_ist, not a clock of our own: the streak is counted in IST by the app, and under a
+        # frozen or shifted clock a locally computed "today" is a different day from the app's.
+        d = (S.now_ist() - dt.timedelta(days=offset)).strftime("%Y-%m-%d 12:00:00")
         dbx(app, "INSERT INTO audit_log (workspace_id,user_id,action,detail,created_at) VALUES (?,?,?,?,?)", (w, uid, "x", "", d))
     import views
     def streak():
@@ -1113,7 +1127,7 @@ def test_once_a_day_nudge_survives_indian_midnight(app):
         cutoff = S.day_start_utc()
     start_ist = dt.datetime.combine(S.today(), dt.time.min, tzinfo=S.IST)
     assert cutoff == start_ist.astimezone(dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
-    assert cutoff <= dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    assert cutoff <= S.now_ist().strftime("%Y-%m-%d %H:%M:%S")
 
 
 def test_login_from_inside_the_demo_shows_the_sign_in_form(app):
@@ -1167,7 +1181,7 @@ def _two_people(app):
         rid = ins("users", dict(name="Riya Mehta", email="riya-chat@x.com", password_hash="x"))
         ins("memberships", dict(user_id=rid, workspace_id=wid, role="manager"))
         me = q("SELECT user_id FROM memberships WHERE workspace_id=? AND role='owner'", (wid,))[0]["user_id"]
-        now = dt.datetime.utcnow()
+        now = S.now_ist().replace(tzinfo=None)      # the app groups these by its own idea of the day
         rows = [(me, rid, "Did the reel go out?", 2), (rid, me, "Not yet", 2),
                 (me, rid, "Sending in 10 mins", 1), (me, rid, "Also the caption?", 1),
                 (rid, me, "Sure", 0), (rid, me, "Shall I book the boost too?", 0)]
@@ -1404,3 +1418,59 @@ def test_a_missing_picture_says_so_instead_of_breaking(app):
            follow_redirects=True)
     page = o.get("/chat/c/1").get_data(as_text=True)
     assert "msg-gone" in page and "no longer on the server" in page
+
+
+# ---------------------------------------------------------------- the breakdown bar's key
+
+def test_every_category_colour_on_a_list_page_is_actually_defined():
+    """The markup cycles .dc0 through .dc5 and only .dc2 had ever been written, so on every list
+    page the breakdown bar was a transparent strip and the legend dots were invisible."""
+    import os, re
+    css = ""
+    here = os.path.join(os.path.dirname(__file__), "..", "static")
+    for name in os.listdir(here):
+        if name.endswith(".css"):
+            css += open(os.path.join(here, name), encoding="utf-8").read()
+    for n in range(6):
+        assert re.search(r"\.dc%d\s*\{[^}]*background" % n, css), f".dc{n} has no colour"
+
+
+def test_each_theme_gets_its_own_category_colours():
+    """One set cannot clear 3:1 against a pale light track and a near-black dark page at once."""
+    import os, re
+    css = open(os.path.join(os.path.dirname(__file__), "..", "static", "polish.css"), encoding="utf-8").read()
+    for n in range(6):
+        assert re.search(r"html\[data-theme=dark\]\s*\.dc%d\s*\{[^}]*background" % n, css), n
+
+
+def test_the_six_category_colours_stay_apart_from_each_other():
+    """A key whose colours a person has to work to tell apart is not a key. Measured as CIE76
+    distance in Lab, which is what an eye does, not as a luminance ratio - blue and orange have
+    nearly the same luminance and nobody confuses them."""
+    import os, re, math
+    css = open(os.path.join(os.path.dirname(__file__), "..", "static", "polish.css"), encoding="utf-8").read()
+
+    def lin(c):
+        c /= 255
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+
+    def lab(h):
+        r, g, b = (lin(int(h[i:i + 2], 16)) for i in (1, 3, 5))
+        X = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047
+        Y = (0.2126 * r + 0.7152 * g + 0.0722 * b)
+        Z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883
+        f = lambda t: t ** (1 / 3) if t > 0.008856 else 7.787 * t + 16 / 116
+        fx, fy, fz = f(X), f(Y), f(Z)
+        return (116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz))
+
+    for dark in (False, True):
+        pre = r"html\[data-theme=dark\]\s*" if dark else r"(?<!\])"
+        found = []
+        for n in range(6):
+            m = re.search(pre + r"\.dc%d\s*\{background:(#[0-9A-Fa-f]{6})" % n, css)
+            assert m, (n, dark)
+            found.append(m.group(1))
+        for i, a in enumerate(found):
+            for b in found[i + 1:]:
+                d = math.dist(lab(a), lab(b))
+                assert d >= 25, f"{a} and {b} are only {d:.0f} apart in Lab (dark={dark})"

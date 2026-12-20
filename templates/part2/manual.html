@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block title %}User manual — {{ C.APP_NAME }}{% endblock %}{% block body %}
 <div class="manual">
 <div class="head"><h1>📖 {{ C.APP_NAME }} user manual</h1><div class="noprint"><button class="btn ghost" onclick="window.print()">🖨️ Print / save as PDF</button> <a class="btn" href="{{ url_for('static', filename='guides/Debut-User-Manual.pdf') }}" target="_blank" rel="noopener">Download PDF</a></div></div>
-<p class="muted">Last updated 7 Nov 2026. Everything you need, from creating your account to inviting a team. Jump to: <a href="#start">Sign up</a> · <a href="#around">Find your way around</a> · <a href="#week">First week</a> · <a href="#forms">Adding &amp; editing</a> · <a href="#utm">UTM &amp; Experiments</a> · <a href="#calendar">Calendar</a> · <a href="#boards">Mood boards</a> · <a href="#team">Team &amp; roles</a> · <a href="#clients">Clients</a> · <a href="#plans">Plans</a> · <a href="#colours">Colours</a> · <a href="#security">Security</a> · <a href="#keys">Shortcuts</a> · <a href="#faq">Troubleshooting</a></p>
+<p class="muted">Last updated 3 Dec 2026. Everything you need, from creating your account to inviting a team. Jump to: <a href="#start">Sign up</a> · <a href="#around">Find your way around</a> · <a href="#week">First week</a> · <a href="#forms">Adding &amp; editing</a> · <a href="#utm">UTM &amp; Experiments</a> · <a href="#calendar">Calendar</a> · <a href="#boards">Mood boards</a> · <a href="#team">Team &amp; roles</a> · <a href="#clients">Clients</a> · <a href="#plans">Plans</a> · <a href="#colours">Colours</a> · <a href="#security">Security</a> · <a href="#keys">Shortcuts</a> · <a href="#faq">Troubleshooting</a></p>
 
 <div class="card" id="start"><h2>1. Sign up (about 2 minutes)</h2>
 <ol>
@@ -56,10 +56,18 @@
 <li><b>Drag a chip</b> to another day to reschedule it.</li>
 <li>Use the private link under the title to see the calendar in Google, Apple or Outlook Calendar. Keep it secret; press Reset link if it leaks.</li></ul></div>
 
+<div class="card" id="grid"><h2>5b. Instagram grid</h2>
+<ul><li><b>Create → Instagram grid</b> shows what your profile will look like before you post. Newest on top; drag a planned post onto another to swap their dates.</li>
+<li><b>Your profile trims your posts, and only there.</b> Instagram shows every post on a profile at 3:4 — narrower than the 4:5 you design — so it takes about 3% off each side. In the feed your post is untouched. This is why a logo or a price sitting near the edge looks fine everywhere and clipped on your own profile. Tick <b>Show what Instagram trims</b> to see exactly what goes.</li>
+<li>While designing, tick <b>Show safe zone</b> under More options and the same strip is marked on the canvas, so you can move anything important inwards before you save. It is only on screen — it is never in the image you download or post.</li>
+<li><b>The first nine</b> are what somebody sees before they decide to follow, so the grid always shows nine slots. An empty one is a place to put something, not a gap.</li></ul></div>
+
 <div class="card" id="boards"><h2>6. Mood boards</h2>
 <ul><li>Start from a <b>template</b> (product launch, festive, social campaign and more) or a blank board. Drop images, add colour swatches, notes and links, and drag everything into place.</li>
 <li>Buttons on a board: <b>Share</b>, <b>Rename</b>, <b>Duplicate</b> and <b>Save colours</b> (adds the board’s colours to your Brand Kit).</li>
-<li><b>Share</b> gives two kinds of link: a <i>team link</i> (people must sign in) and a <i>public view-only link</i> that anyone can open without an account. You can make a fresh link or turn the public link off at any time. Public pages are hidden from search engines.</li></ul></div>
+<li><b>Share</b> gives two kinds of link: a <i>team link</i> (people must sign in) and a <i>public view-only link</i> that anyone can open without an account. You can make a fresh link or turn the public link off at any time. Public pages are hidden from search engines.</li>
+<li><b>Colours out of a photo.</b> Click one picture on the board, then press the dropper button on the bar that appears. Debut reads five colours off the photo and pins them underneath with their codes, each labelled the way the ready-made boards label theirs — base, accent, highlight, soft tint, ink. Tap any swatch to copy its code. This is how you turn a product shot taken on your own table into a palette, without eyedropping a shade in another app and typing it back in.</li>
+<li><b>Getting a board out.</b> <b>⋯ More → 🖼️ Save as a picture</b> gives you the whole wall as one image, big enough to print — for a photographer, a printer, or a client who is never going to log in. <b>⋯ More → 📊 Download as Excel</b> gives you every table on the board plus a sheet listing the colours, notes and shot list.</li></ul></div>
 
 <div class="card" id="team"><h2>7. Team and roles</h2>
 <table class="roles"><tr><th>Role</th><th>Can do</th><th>Can invite</th></tr>
@@ -98,7 +106,9 @@
 <div class="card" id="intel"><h2>12. News, Market Pulse and AI</h2>
 <ul><li><b>Latest Updates</b> shows live news from your feeds. If your server cannot reach the internet it shows a saved snapshot dated 1 Nov 2026 instead, and you can search it.</li>
 <li><b>Market Pulse</b> follows trends, videos and competitors for your industry (competitor watch-list size depends on your plan).</li>
-<li><b>AI Studio</b> drafts calendars, plans, blogs and reports. Each use costs credits from your monthly allowance. Debut does not post to social platforms for you: you post, then mark the item Published.</li></ul></div>
+<li><b>AI Studio</b> drafts things written for your brand alone — ad copy, a GTM plan, outreach, a press note, a report. Each use costs credits from your monthly allowance, so it is available on paid plans.</li>
+<li><b>What is written for you weekly instead.</b> Market research, trends, the news brief, the festival calendar, buyer personas, KPI frameworks and blog briefs are the same answer for everyone in your industry, so the Debut team writes and checks them each week and publishes them to every business in that industry. They are free on every plan and you will find them under Latest Updates, Ideas and Templates. You are not missing a feature: you are getting a read answer instead of a generated one.</li>
+<li><b>Nothing is published without you asking.</b> The AI writes drafts and never posts them anywhere. Debut only sends a post to Instagram, Facebook or LinkedIn where you have connected that account yourself and then scheduled the item or pressed Publish now (Publishing). Everything else you post by hand and mark Published.</li></ul></div>
 
 <div class="card" id="keys"><h2>13. Shortcuts</h2>
 <table><tr><th>Do this</th><th>To get this</th></tr>

@@ -3,7 +3,7 @@ import os, re, io, csv, json, base64, hashlib, calendar as pycal, datetime as dt
 from collections import OrderedDict, Counter
 from concurrent.futures import ThreadPoolExecutor
 from email.utils import parsedate_to_datetime
-from urllib.parse import quote, quote_plus
+from urllib.parse import quote, quote_plus, unquote_to_bytes
 from xml.etree import ElementTree as ET
 import requests
 from flask import g, current_app, render_template, request, redirect, url_for, flash, jsonify, abort, Response, send_from_directory, make_response, session
@@ -13,6 +13,7 @@ import config as C
 import services as S
 import industries as IND
 import insights as _insights
+import news_snapshot as NEWS
 from db import q, ex, ins, qi, MANUAL_ORDER
 from extensions import csrf, limiter
 from modules import *  # noqa: F401,F403
@@ -111,6 +112,18 @@ def pricing():
 
 CHANGELOG = [
     ("This week", [
+        "The Instagram grid now shows the 3:4 crop a profile really uses — and can show you the "
+        "strip it trims off a 4:5 post, before you post it",
+        "The design canvas marks the same strip while you work, so a logo near the edge never "
+        "surprises you on your profile",
+        "The grid shows the first nine slots, because that is what somebody sees before they "
+        "decide to follow",
+        "Mood boards: press the dropper on any photo and Debut reads five colours straight off it, "
+        "named and ready to copy — no eyedropper in another app",
+        "Save a whole mood board as one picture, big enough to print, for a photographer, a printer "
+        "or a client who will never log in",
+        "Ready-made boards open as a collage now — one big photo, the palette in a run beside it — "
+        "instead of a grid of identical boxes",
         "Post straight to Instagram, Facebook and LinkedIn — schedule it, and Debut sends it",
         "Your Instagram numbers come back on their own: followers, reach, and how each post did",
         "“How did it do?” — three taps after a post, and Debut learns what works for your business",
@@ -644,16 +657,21 @@ def dashboard():
     # the "audience" step changes with the kind of business
     if industry in ("b2b", "saas", "agency", "fintech", "startup"):
         third = ("Add your first target account", cnt("accounts") > 0, url_for("m_new", key="accounts"))
-    else:
+    elif "influencers" in g.plan["features"]:
         third = ("Add influencer prospects", cnt("influencers") > 0, url_for("discover"))
+    else:
+        # Finding influencers is a paid feature, and a checklist step that opens an unlock page is
+        # a step nobody can finish (same reasoning as the email step below). Writing down who you
+        # are selling to works on every plan and is the more useful first move anyway.
+        third = ("Describe your ideal customer", cnt("personas") > 0, url_for("m_new", key="personas"))
     steps = ([("Pick your industry (it tailors everything)", industry not in (None, "", "general"), url_for("ws.account"))] if g.role in ("owner", "admin") else []) + [
              ("Write your first GTM plan", cnt("gtm_plans") > 0, url_for("m_new", key="gtm_plans")),
              ("Add content to the calendar", cnt("content_items") > 0, url_for("m_new", key="content_items")),
              ("Create a mood board", cnt("boards") > 0, url_for("moodboards")),
              third,
              ("Capture your first lead", cnt("leads") > 0, url_for("ws.integrations") if g.role in ("owner", "admin", "lead", "manager") else url_for("m_new", key="leads")),
-             ("Invite a teammate", cnt("memberships") > 1, url_for("ws.team")),
-             ] + ([("Verify your email", bool(g.user["email_verified"]), url_for("ws.account"))] if C.SMTP_HOST else [])      # no mail server, no way to verify: do not show a step nobody can finish
+             ] + ([("Invite a teammate", cnt("memberships") > 1, url_for("ws.team"))] if g.plan["seats"] > 1 else []) \
+               + ([("Verify your email", bool(g.user["email_verified"]), url_for("ws.account"))] if C.SMTP_HOST else [])      # no mail server, no way to verify: do not show a step nobody can finish
     sug = q("SELECT COUNT(*) c FROM content_items WHERE workspace_id=? AND status='Idea' AND notes LIKE 'Suggested by Debut%'", (w,), one=True)["c"]
     if sug and g.role in ("owner", "admin", "manager"):      # day one: the first job is to look at the two weeks already planned
         steps = [("Look over your first 2 weeks of posts", False, url_for("calendar_view"))] + steps
@@ -1907,7 +1925,7 @@ def calendar_view():
     py, pm = (y, mth - 1) if mth > 1 else (y - 1, 12)
     ny, nm = (y, mth + 1) if mth < 12 else (y + 1, 1)
     unscheduled = q(f"SELECT * FROM content_items WHERE workspace_id=? AND {_c} AND (publish_date='' OR publish_date IS NULL) ORDER BY id DESC LIMIT 50", [w] + _ca)
-    key_ = g.ws["ics_key"] or secrets.token_hex(6)
+    key_ = g.ws["ics_key"] or secrets.token_hex(16)
     if not g.ws["ics_key"]:
         ex("UPDATE workspaces SET ics_key=? WHERE id=?", (key_, w))
     ics = S.app_url() + url_for("ics_feed", token=URLSafeSerializer(C.SECRET_KEY, salt="ics").dumps([w, key_]))
@@ -1951,7 +1969,9 @@ def ics_feed(token):
 @route("/calendar/reset-link", methods=["POST"])
 @S.roles("owner", "admin", "lead", "manager")
 def ics_reset():
-    ex("UPDATE workspaces SET ics_key=? WHERE id=?", (secrets.token_hex(6), W()))
+    # 128-bit, like every other key that works without a login. A calendar URL travels:
+    # it is pasted into Google or Apple Calendar, and passes through proxies and logs.
+    ex("UPDATE workspaces SET ics_key=? WHERE id=?", (secrets.token_hex(16), W()))
     S.audit("ics_link_reset")
     flash("Calendar link reset. Anyone using the old link is now cut off; re-subscribe with the new one.")
     return redirect(url_for("calendar_view"))
@@ -2039,8 +2059,11 @@ def board_from_template(tkey):
         return redirect(url_for("moodboards"))
     name, desc, items = BL.build(row)
     bid = ins("boards", dict(workspace_id=W(), name=name, description=desc[:300]))
-    for kind, content, caption in items:
-        ins("board_items", dict(workspace_id=W(), board_id=bid, kind=kind, content=content, caption=caption, **_next_slot(bid)))
+    # Through the same packer the AI boards use, so a ready-made board arrives as a collage - a big
+    # hero photo, the palette as a run of chips beside it - rather than twenty-five identical boxes.
+    for p in _collage([dict(kind=k, content=c, caption=cap) for k, c, cap in items]):
+        ins("board_items", dict(workspace_id=W(), board_id=bid, kind=p["kind"], content=p["content"],
+                                caption=p["caption"], x=p["x"], y=p["y"], w=p["w"], h=p["h"], z=p["z"]))
     S.audit("create", f"board#{bid} (template {tkey})")
     return redirect(url_for("board_view", bid=bid))
 
@@ -2121,6 +2144,10 @@ def board_public(token):
     b = _public_board(token)
     items = q("SELECT * FROM board_items WHERE board_id=? AND workspace_id=? ORDER BY z, id", (b["id"], b["workspace_id"]))
     ws = q("SELECT name, logo_url FROM workspaces WHERE id=?", (b["workspace_id"],), one=True)
+    # Tables, checklists, shapes and headings are drawn by the same script the editable board uses
+    # (templates/part2/_board_rich.html, included with CANW false). Before that, this page fell
+    # through to its "anything else is a link" branch for all four, so a client opening a shared
+    # board saw a broken link with the raw JSON of her spreadsheet as its text.
     r = make_response(render_template("moodboard_public.html", b=b, items=items, ws=ws, token=token, hide_chrome=True, bare=True))
     r.headers["X-Robots-Tag"] = "noindex, nofollow"
     r.headers["Referrer-Policy"] = "no-referrer"
@@ -2135,6 +2162,24 @@ def board_public_img(token, iid):
     if c.startswith("/media/"):
         _, _, wid, name = c.split("/", 3)
         return send_from_directory(os.path.join(C.UPLOAD_DIR, str(b["workspace_id"])), os.path.basename(name))
+    # A data: URI is served as the bytes it holds, not redirected to. A browser will not follow a
+    # redirect from <img> to a data: URL — it is blocked as a security measure — so every board
+    # started from one of the ready-made templates, whose placeholder pictures are all data: URIs,
+    # showed a row of broken frames the moment it was shared by link. Which is the one thing those
+    # templates are for.
+    if c.startswith("data:"):
+        head, _, b64 = c.partition(",")
+        mime = head[5:].split(";")[0] or "application/octet-stream"
+        if not mime.startswith("image/") or len(b64) > 4_000_000:
+            abort(404)
+        try:
+            raw = base64.b64decode(b64) if ";base64" in head else unquote_to_bytes(b64)
+        except Exception:
+            abort(404)
+        r = Response(raw, mimetype=mime)
+        r.headers["Cache-Control"] = "public, max-age=3600"
+        r.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+        return r
     return redirect(S.media_url(c))
 
 
@@ -2149,18 +2194,195 @@ def board_view(bid):
             col, row = (base + i) % ITEM_COLS, (base + i) // ITEM_COLS
             ex("UPDATE board_items SET x=?, y=?, w=?, h=?, z=? WHERE id=?",
                (ITEM_GAP + col * (ITEM_W + ITEM_GAP), ITEM_GAP + row * (ITEM_H + ITEM_GAP), ITEM_W, ITEM_H, topz + i + 1, r["id"]))
-    return render_template("moodboard.html", b=b, items=q("SELECT * FROM board_items WHERE board_id=? AND workspace_id=? ORDER BY z, id", (bid, W())))
+    return render_template("moodboard.html", b=b, canwrite=g.role not in ("viewer", "client"),
+                           ai=C.ai_live("board"), aicost=C.AI_COST.get("board", 4),
+                           conns=q("SELECT * FROM board_conns WHERE board_id=? AND workspace_id=? ORDER BY id", (bid, W())),
+                           items=q("SELECT * FROM board_items WHERE board_id=? AND workspace_id=? ORDER BY z, id", (bid, W())))
 
 
 ITEM_W, ITEM_H, ITEM_GAP, ITEM_COLS = 240, 170, 24, 4
 
 
 def _next_slot(bid):
-    """Where a freshly added item lands on the canvas: a tidy cascading grid, so a beginner never has to place the first item themselves."""
+    """Where a freshly added item lands on the canvas: a tidy cascading grid, so a beginner never has to place the first item themselves.
+
+    The grid cell is worked out from how many pieces the board holds, which is right until something
+    wider than a column is on the board. A table is placed on a fresh row below everything, and the
+    next note's cell - counted, not looked at - was landing on top of it. So the cell is checked
+    against what is actually there, and anything that would overlap starts a clear row of its own.
+    """
+    rows = q("SELECT x, y, w, h FROM board_items WHERE board_id=? AND x>=0", (bid,))
     n = q("SELECT COUNT(*) c FROM board_items WHERE board_id=?", (bid,), one=True)["c"]
     col, row = n % ITEM_COLS, n // ITEM_COLS
     top = q("SELECT COALESCE(MAX(z),0) z FROM board_items WHERE board_id=?", (bid,), one=True)["z"]
-    return dict(x=ITEM_GAP + col * (ITEM_W + ITEM_GAP), y=ITEM_GAP + row * (ITEM_H + ITEM_GAP), w=ITEM_W, h=ITEM_H, z=top + 1)
+    x, y = ITEM_GAP + col * (ITEM_W + ITEM_GAP), ITEM_GAP + row * (ITEM_H + ITEM_GAP)
+    if any(x < r["x"] + r["w"] and r["x"] < x + ITEM_W and y < r["y"] + r["h"] and r["y"] < y + ITEM_H for r in rows):
+        y = max((r["y"] + r["h"] for r in rows), default=0) + ITEM_GAP
+        x = ITEM_GAP
+    return dict(x=x, y=y, w=ITEM_W, h=ITEM_H, z=top + 1)
+
+
+def _wide_slot(bid, w, h):
+    """Somewhere clear for an item that is wider than the grid's column.
+
+    The cascade spaces items one column apart. A table twice that width lands on top of whatever
+    came next, and the first thing a person sees is a mess they have to untangle. Wide items start
+    a fresh row under everything already on the board.
+    """
+    low = q("SELECT COALESCE(MAX(y + h), 0) b FROM board_items WHERE board_id=?", (bid,), one=True)["b"]
+    top = q("SELECT COALESCE(MAX(z),0) z FROM board_items WHERE board_id=?", (bid,), one=True)["z"]
+    return dict(x=ITEM_GAP, y=(low or 0) + ITEM_GAP, w=w, h=h, z=top + 1)
+
+
+# The board had images, notes, colours and links: enough to collect references, not enough to
+# think on. These are the pieces people reach for when they are working something out - a box and
+# an arrow to show how one thing leads to another, a table to lay options side by side, a list to
+# tick off. Each one is stored as its own small JSON blob in the item's content.
+BOARD_RICH = ("shape", "table", "todo", "heading")
+BOARD_SIZE = dict(shape=dict(w=220, h=150), table=dict(w=420, h=200),
+                  todo=dict(w=260, h=200), heading=dict(w=380, h=80))
+SHAPES = ("rect", "ellipse", "diamond", "arrow", "line", "star")
+
+
+def _table_json(grid):
+    """A grid of cells as the JSON a table item stores. '' when there is nothing in it.
+
+    Shared by the typed-in path and the spreadsheet import. The import hands its rows here already
+    split into cells, so a price that happens to contain the separator character is never broken in
+    half on the way in.
+    """
+    grid = [[S.clean_text(c, 120).strip() for c in r] for r in grid]
+    grid = [r for r in grid if any(r)][:60]
+    if not grid:
+        return ""
+    wide = min(12, max(len(r) for r in grid))
+    return json.dumps(dict(rows=[(r + [""] * wide)[:wide] for r in grid]))
+
+
+def _board_rich(kind, content, form):
+    """Turn what the form sent into the small JSON each rich item keeps. '' means unusable."""
+    def opt(k, d=""):
+        v = form.get(k) if hasattr(form, "get") else ""
+        return S.clean_text(v or d, 40)
+    if kind == "shape":
+        shape = (opt("shape") or content or "rect").strip().lower()
+        if shape not in SHAPES:
+            return ""
+        colour = opt("colour", "#7c5cd6")
+        if not re.match(r"^#[0-9a-fA-F]{6}$", colour):
+            colour = "#7c5cd6"
+        return json.dumps(dict(s=shape, c=colour, t=S.clean_text(form.get("label") or "", 120)))
+    if kind == "heading":
+        text = S.clean_text(content, 160)
+        return json.dumps(dict(t=text)) if text else ""
+    rows = [ln for ln in (content or "").replace("\r", "").split("\n")]
+    if kind == "table":
+        # Tabs first, because that is what Excel, Google Sheets and Numbers put on the clipboard.
+        # Pasting a selection out of a spreadsheet used to arrive as one column of run-together
+        # text, since only a pipe counted as a separator.
+        sep = "\t" if any("\t" in ln for ln in rows) else "|"
+        return _table_json([ln.split(sep) for ln in rows if ln.strip()])
+    if kind == "todo":
+        out = []
+        for ln in rows:
+            t = ln.strip()
+            if not t:
+                continue
+            done = bool(re.match(r"^\[[xX]\]\s*", t))
+            t = re.sub(r"^\[[ xX]?\]\s*", "", t)
+            if t:
+                out.append(dict(t=S.clean_text(t, 160), d=done))
+        return json.dumps(dict(items=out[:30])) if out else ""
+    return ""
+
+
+@route("/moodboards/<int:iid>/todo", methods=["POST"])
+def board_todo_toggle(iid):
+    """Ticking a box on the canvas, saved straight away. Nothing else about the item changes."""
+    it = q("SELECT * FROM board_items WHERE id=? AND workspace_id=? AND kind='todo'", (iid, W()), one=True) or abort(404)
+    try:
+        data = json.loads(it["content"] or "{}")
+        items = data.get("items") or []
+        i = int((S.jbody() or {}).get("i", -1))
+    except (ValueError, TypeError):
+        return jsonify(error="Could not read that list."), 400
+    if not 0 <= i < len(items):
+        return jsonify(error="No such line."), 400
+    items[i]["d"] = not items[i].get("d")
+    ex("UPDATE board_items SET content=? WHERE id=?", (json.dumps(dict(items=items)), iid))
+    return jsonify(ok=True, done=items[i]["d"])
+
+
+BOARD_FILE_MAX = 10 * 1024 * 1024
+
+
+def _board_take_files(bid, files, cap=""):
+    """Put dropped or chosen files on the board — pictures as pictures, spreadsheets as tables.
+
+    One handler for both because that is how a person uses it: they have a folder of shots and a
+    price list, and they drag the lot onto the wall. Making them find a different button for the
+    spreadsheet would be the app's filing system leaking into their afternoon. Returns the one
+    sentence to tell them, which names what went wrong per file rather than a single flat 'failed'.
+    """
+    import sheetio
+    pics = tables = 0
+    problems, trimmed = [], False
+    room = 300 - q("SELECT COUNT(*) c FROM board_items WHERE board_id=? AND workspace_id=?",
+                   (bid, W()), one=True)["c"]
+    for f in files:
+        if room <= 0:
+            problems.append("the board was full at 300 items")
+            break
+        name = getattr(f, "filename", "") or "file"
+        data = f.read(BOARD_FILE_MAX + 1)
+        if not data:
+            problems.append(f"{name} was empty")
+            continue
+        if len(data) > BOARD_FILE_MAX:
+            problems.append(f"{name} is over 10 MB")
+            continue
+        if (ext := S.sniff_image(data)):
+            ins("board_items", dict(workspace_id=W(), board_id=bid, kind="image",
+                                    content=S.store_file(W(), ext, data), caption=cap, **_next_slot(bid)))
+            pics += 1
+            room -= 1
+            continue
+        grids, err = sheetio.read_grids(data, name)
+        if err:
+            problems.append(f"{name}: {err[0].lower() + err[1:]}" if err[:1].isupper() else f"{name}: {err}")
+            continue
+        for gr in grids:
+            if room <= 0:
+                break
+            content = _table_json(gr["rows"])
+            if not content:
+                continue
+            # Captioned with where it came from. A table labelled "Sheet1" tells you nothing six
+            # weeks later about which file you pulled it out of, and "Sheet1" is what most exports
+            # are called - so a generic tab name borrows the file's name instead.
+            stem = S.clean_text(name.rsplit(".", 1)[0].replace("_", " "), 60) or "Sheet"
+            generic = bool(re.match(r"^sheet\s*\d*$", gr["name"].strip(), re.I))
+            label = (stem if generic else gr["name"]) if len(grids) == 1 else \
+                    (f"{stem} — {gr['name']}" if generic else gr["name"])
+            size = BOARD_SIZE["table"]
+            slot = _wide_slot(bid, max(size["w"], min(900, 60 + 120 * len(gr["rows"][0]))),
+                              max(size["h"], min(620, 54 + 30 * len(gr["rows"]))))
+            ins("board_items", dict(workspace_id=W(), board_id=bid, kind="table", content=content,
+                                    caption=S.clean_text(cap or label, 200), **slot))
+            tables += 1
+            room -= 1
+            trimmed = trimmed or bool(gr["over_rows"] or gr["over_cols"])
+    bits = []
+    if pics:
+        bits.append(f"{pics} image{'s' if pics != 1 else ''}")
+    if tables:
+        bits.append(f"{tables} table{'s' if tables != 1 else ''} from your spreadsheet")
+    msg = "Added " + " and ".join(bits) + "." if bits else ""
+    if trimmed:
+        msg += f" A table on the board holds {sheetio.MAX_ROWS} rows and {sheetio.MAX_COLS} columns, so anything past that was left out."
+    if problems:
+        msg = (msg + " Not added: " + "; ".join(problems[:4]) + ".").strip()
+    return msg or "Nothing to add — pictures (PNG, JPG, GIF, WebP) and spreadsheets (.xlsx or CSV) up to 10 MB."
 
 
 @route("/moodboards/<int:bid>/add", methods=["POST"])
@@ -2171,14 +2393,7 @@ def board_add(bid):
         flash("Board is full (300 items).")
         return redirect(url_for("board_view", bid=bid))
     if kind == "upload":
-        n = 0
-        for f in request.files.getlist("file")[:20]:
-            data = f.read(10 * 1024 * 1024 + 1)
-            ext = S.sniff_image(data) if data and len(data) <= 10 * 1024 * 1024 else None
-            if ext:
-                ins("board_items", dict(workspace_id=W(), board_id=bid, kind="image", content=S.store_file(W(), ext, data), caption=cap, **_next_slot(bid)))
-                n += 1
-        flash(f"Added {n} image(s)." if n else "No valid image (PNG, JPG, GIF or WebP up to 10 MB).")
+        flash(_board_take_files(bid, request.files.getlist("file")[:20], cap))
     else:
         content = S.clean_text(request.form.get("content"), 2000)
         if kind in ("image", "link"):
@@ -2187,10 +2402,16 @@ def board_add(bid):
             content = content if re.match(r"^#[0-9a-fA-F]{6}$", content) else ""
         elif kind == "note":
             content = content[:2000]
+        elif kind in BOARD_RICH:
+            content = _board_rich(kind, content, request.form)
         else:
             abort(400)
         if content:
-            ins("board_items", dict(workspace_id=W(), board_id=bid, kind=kind, content=content, caption=cap, **_next_slot(bid)))
+            size = BOARD_SIZE.get(kind)
+            slot = _wide_slot(bid, size["w"], size["h"]) if size and size["w"] > ITEM_W else _next_slot(bid)
+            if size:
+                slot.update(size)
+            ins("board_items", dict(workspace_id=W(), board_id=bid, kind=kind, content=content, caption=cap, **slot))
         else:
             flash("That value isn't valid.")
     return redirect(url_for("board_view", bid=bid))
@@ -2231,6 +2452,11 @@ def board_item_edit(iid):
         content = S.clean_url(d.get("content", ""))
         if not content:
             return jsonify(error="Enter a valid http(s) link."), 400
+        ex("UPDATE board_items SET content=?, caption=? WHERE id=?", (content, caption, iid))
+    elif it["kind"] in BOARD_RICH:
+        content = _board_rich(it["kind"], S.clean_text(d.get("content", ""), 4000), d)
+        if not content:
+            return jsonify(error="There is nothing in it yet."), 400
         ex("UPDATE board_items SET content=?, caption=? WHERE id=?", (content, caption, iid))
     else:  # image: caption always changes here; the picture can be swapped either by pasting a new URL or by uploading a file (board_item_replace_image below)
         new_url = S.clean_url(d.get("content", ""))
@@ -2279,6 +2505,40 @@ def board_photo_add(bid):
     return jsonify(ok=True, id=iid)
 
 
+@route("/moodboards/item/<int:iid>/colours", methods=["POST"])
+def board_item_colours(iid):
+    """Read the colours out of a picture already on the board and pin them up beside it.
+
+    This is the step people were doing by hand: shoot the product, open the photo in some other
+    app, eyedrop five colours, write the codes down, come back and type them in one at a time.
+    The swatches land in a row under the picture, so the palette is read in the place it came from.
+    """
+    it = q("SELECT * FROM board_items WHERE id=? AND workspace_id=? AND kind='image'", (iid, W()), one=True) or abort(404)
+    board_or_404(it["board_id"])
+    raw, _ = S.read_media(it["content"])
+    if raw is None:
+        return jsonify(error="That picture is not stored here, so its colours cannot be read."), 400
+    pal = S.photo_palette(raw)
+    if not pal:
+        return jsonify(error="No clear colours could be read from that picture."), 400
+    have = q("SELECT COUNT(*) c FROM board_items WHERE board_id=? AND workspace_id=?", (it["board_id"], W()), one=True)["c"]
+    room = 300 - have
+    if room <= 0:
+        return jsonify(error="This board is full (300 pieces)."), 400
+    top = q("SELECT COALESCE(MAX(z),0) z FROM board_items WHERE board_id=?", (it["board_id"],), one=True)["z"]
+    # A swatch row the width of the picture, directly under it: narrower than a normal card, because
+    # five of them have to sit where one picture sat.
+    wide = max(90, (it["w"] - ITEM_GAP * (len(pal) - 1)) // max(1, len(pal)))
+    out = []
+    for i, (hx, role) in enumerate(pal[:room]):
+        nid = ins("board_items", dict(workspace_id=W(), board_id=it["board_id"], kind="color", content=hx,
+                                      caption=role, x=min(20000, it["x"] + i * (wide + ITEM_GAP)),
+                                      y=min(20000, it["y"] + it["h"] + ITEM_GAP), w=wide, h=110, z=top + 1 + i))
+        new = q("SELECT * FROM board_items WHERE id=? AND workspace_id=?", (nid, W()), one=True)
+        out.append(dict(id=nid, html=_item_html(new)))
+    return jsonify(ok=True, items=out)
+
+
 @route("/moodboards/item/<int:iid>/replace-image", methods=["POST"])
 def board_item_replace_image(iid):
     """Swap the picture on an existing image card in place — position, size and z-order stay put, so a card never has to be deleted and re-added just to change the photo."""
@@ -2308,6 +2568,220 @@ def board_arrange(bid):
     return redirect(url_for("board_view", bid=bid))
 
 
+def _item_html(row, edit=True):
+    """One piece's markup, from the same macro the board page draws its pieces with.
+
+    A piece the canvas has just duplicated or brought back from a delete has to appear without a
+    page reload, and the only other way to do that is to write the markup a second time in
+    JavaScript — where it drifts from the Jinja version the first time either is touched.
+    """
+    i = dict(row)
+    i["caption"] = i.get("caption") or ""
+    i["content"] = i.get("content") or ""
+    mod = current_app.jinja_env.get_template("part2/_board_item.html").module
+    return str(mod.citem(i, S.media_url(i["content"]) if i["kind"] == "image" else "", edit))
+
+
+def _board_ids(bid):
+    """The ids on this board, as a set — so a bulk write can never touch a piece from another one."""
+    return {r["id"] for r in q("SELECT id FROM board_items WHERE board_id=? AND workspace_id=?", (bid, W()))}
+
+
+def _place_values(d):
+    """x/y/w/h/z from a request, clamped to the same limits a single drag is held to."""
+    return (max(0, min(20000, int(d["x"]))), max(0, min(20000, int(d["y"]))),
+            max(80, min(1000, int(d["w"]))), max(60, min(1000, int(d["h"]))),
+            max(0, min(100000, int(d["z"]))))
+
+
+@route("/moodboards/<int:bid>/place-many", methods=["POST"])
+def board_place_many(bid):
+    """Several pieces moved, aligned, spread evenly or sent behind, saved in one request.
+
+    Dragging six selected pieces used to be six requests, and an undo of that six more. One row of
+    the canvas can hold a dozen pieces, so this is the difference between the board feeling like an
+    application and feeling like a web page.
+    """
+    board_or_404(bid)
+    rows = S.jbody().get("items")
+    if not isinstance(rows, list) or len(rows) > 300:
+        abort(400)
+    mine, n = _board_ids(bid), 0
+    for r in rows:
+        try:
+            iid = int(r.get("id"))
+            x, y, w, h, z = _place_values(r)
+        except (TypeError, ValueError, KeyError):
+            continue
+        if iid not in mine:
+            continue
+        ex("UPDATE board_items SET x=?, y=?, w=?, h=?, z=? WHERE id=? AND workspace_id=?", (x, y, w, h, z, iid, W()))
+        n += 1
+    return jsonify(ok=True, saved=n)
+
+
+@route("/moodboards/<int:bid>/clone", methods=["POST"])
+def board_clone_items(bid):
+    """Copy the selected pieces, offset a little, and hand back their markup."""
+    board_or_404(bid)
+    ids = S.jbody().get("ids")
+    if not isinstance(ids, list) or not ids:
+        abort(400)
+    have = q("SELECT COUNT(*) c FROM board_items WHERE board_id=? AND workspace_id=?", (bid, W()), one=True)["c"]
+    room = 300 - have
+    if room <= 0:
+        return jsonify(error="This board is full (300 pieces)."), 400
+    mine = _board_ids(bid)
+    out = []
+    for iid in ids[:room]:
+        try:
+            iid = int(iid)
+        except (TypeError, ValueError):
+            continue
+        if iid not in mine:
+            continue
+        it = q("SELECT * FROM board_items WHERE id=? AND workspace_id=?", (iid, W()), one=True)
+        if not it:
+            continue
+        nid = ins("board_items", dict(workspace_id=W(), board_id=bid, kind=it["kind"], content=it["content"],
+                                      caption=it["caption"], x=min(20000, it["x"] + 24), y=min(20000, it["y"] + 24),
+                                      w=it["w"], h=it["h"], z=it["z"]))
+        new = q("SELECT * FROM board_items WHERE id=? AND workspace_id=?", (nid, W()), one=True)
+        out.append(dict(id=nid, html=_item_html(new)))
+    if not out:
+        return jsonify(error="Nothing to copy."), 400
+    return jsonify(ok=True, items=out, full=len(ids) > room)
+
+
+@route("/moodboards/<int:bid>/remove", methods=["POST"])
+def board_remove_items(bid):
+    """Delete the selected pieces and hand back enough to put them straight back.
+
+    The picture file behind an image is deliberately left where it is. A delete made here can be
+    undone with one key, and a restore pointing at a file already deleted would quietly put an empty
+    frame on the board. The canvas calls /forget when the undo offer runs out, and that is what
+    actually removes the file. If the tab is closed inside those few seconds the file is left on
+    disk with nothing pointing at it — a few unreferenced bytes, not a broken board.
+    """
+    board_or_404(bid)
+    ids = S.jbody().get("ids")
+    if not isinstance(ids, list) or not ids:
+        abort(400)
+    mine, gone = _board_ids(bid), []
+    for iid in ids[:300]:
+        try:
+            iid = int(iid)
+        except (TypeError, ValueError):
+            continue
+        if iid not in mine:
+            continue
+        it = q("SELECT * FROM board_items WHERE id=? AND workspace_id=?", (iid, W()), one=True)
+        if not it:
+            continue
+        gone.append({k: it[k] for k in ("kind", "content", "caption", "x", "y", "w", "h", "z")})
+        ex("DELETE FROM board_items WHERE id=? AND workspace_id=?", (iid, W()))
+        ex("DELETE FROM board_conns WHERE workspace_id=? AND (a_id=? OR b_id=?)", (W(), iid, iid))
+    if not gone:
+        return jsonify(error="Nothing to delete."), 400
+    return jsonify(ok=True, removed=gone)
+
+
+@route("/moodboards/<int:bid>/restore", methods=["POST"])
+def board_restore_items(bid):
+    """Put back pieces that were just deleted, with their markup, for an undo."""
+    board_or_404(bid)
+    rows = S.jbody().get("items")
+    if not isinstance(rows, list) or not rows:
+        abort(400)
+    have = q("SELECT COUNT(*) c FROM board_items WHERE board_id=? AND workspace_id=?", (bid, W()), one=True)["c"]
+    out = []
+    for r in rows[:max(0, 300 - have)]:
+        kind = r.get("kind")
+        if kind not in ("image", "color", "note", "link") and kind not in BOARD_RICH:
+            continue
+        try:
+            x, y, w, h, z = _place_values(r)
+        except (TypeError, ValueError, KeyError):
+            continue
+        nid = ins("board_items", dict(workspace_id=W(), board_id=bid, kind=kind,
+                                      content=S.clean_text(r.get("content"), 4000), caption=S.clean_text(r.get("caption"), 200),
+                                      x=x, y=y, w=w, h=h, z=z))
+        new = q("SELECT * FROM board_items WHERE id=? AND workspace_id=?", (nid, W()), one=True)
+        out.append(dict(id=nid, html=_item_html(new)))
+    if not out:
+        return jsonify(error="Could not put those back."), 400
+    return jsonify(ok=True, items=out)
+
+
+@route("/moodboards/<int:bid>/paste-image", methods=["POST"])
+def board_paste_image(bid):
+    """A picture pasted onto the canvas with Ctrl+V, dropped where the pointer is.
+
+    Copying a shot out of WhatsApp or a browser and pressing paste is how most people move one
+    picture; the alternative is save-to-downloads, find the file, choose it.
+    """
+    board_or_404(bid)
+    f = request.files.get("file")
+    if not f:
+        abort(400)
+    if q("SELECT COUNT(*) c FROM board_items WHERE board_id=? AND workspace_id=?", (bid, W()), one=True)["c"] >= 300:
+        return jsonify(error="This board is full (300 pieces)."), 400
+    data = f.read(BOARD_FILE_MAX + 1)
+    if not data:
+        return jsonify(error="That came through empty."), 400
+    if len(data) > BOARD_FILE_MAX:
+        return jsonify(error="That picture is over 10 MB."), 400
+    ext = S.sniff_image(data)
+    if not ext:
+        return jsonify(error="That isn't a picture."), 400
+    try:
+        x, y = max(0, min(20000, int(request.form.get("x", 0)))), max(0, min(20000, int(request.form.get("y", 0))))
+    except (TypeError, ValueError):
+        x, y = 0, 0
+    slot = _next_slot(bid)
+    slot.update(x=x, y=y)
+    nid = ins("board_items", dict(workspace_id=W(), board_id=bid, kind="image",
+                                  content=S.store_file(W(), ext, data), caption="", **slot))
+    new = q("SELECT * FROM board_items WHERE id=? AND workspace_id=?", (nid, W()), one=True)
+    return jsonify(ok=True, items=[dict(id=nid, html=_item_html(new))])
+
+
+@route("/moodboards/<int:bid>/forget", methods=["POST"])
+def board_forget_files(bid):
+    """The undo offer for a delete has run out, so the pictures behind it can go.
+
+    _drop_file is reference-counted, so a path that any piece still uses — a duplicated board shares
+    its files — is left alone. Calling this twice, or for something already gone, does nothing.
+    """
+    board_or_404(bid)
+    paths = S.jbody().get("paths")
+    if not isinstance(paths, list):
+        abort(400)
+    for p in paths[:300]:
+        if isinstance(p, str) and p.startswith(("/media/", "s3:")):
+            _drop_file(p)
+    return jsonify(ok=True)
+
+
+# The sticky colours a note can be, and the only ones. A sticky is drawn with dark ink on it, so a
+# colour dark enough to swallow that ink would make the note unreadable — and nothing on the board
+# would say why. These six are what the board offers; the server accepts the same six.
+STICKY_TINTS = ("#ffd84d", "#ff9ec4", "#8ce99a", "#8fd2ff", "#d0bcff", "#ffb380")
+
+
+@route("/moodboards/item/<int:iid>/tint", methods=["POST"])
+def board_note_tint(iid):
+    """The sticky colour of a note. Stored in the caption, which a note has never otherwise used."""
+    it = q("SELECT * FROM board_items WHERE id=? AND workspace_id=?", (iid, W()), one=True) or abort(404)
+    if it["kind"] != "note":
+        return jsonify(error="Only a note has a sticky colour."), 400
+    c = (S.jbody().get("colour") or "").strip().lower()
+    if c and c not in STICKY_TINTS:
+        return jsonify(error="That isn't one of the sticky colours."), 400
+    ex("UPDATE board_items SET caption=? WHERE id=? AND workspace_id=?", (c, iid, W()))
+    return jsonify(ok=True, colour=c)
+
+
 def _drop_file(content, exclude_ids=()):
     """Delete an uploaded file only if no other board card still uses it (duplicated boards share files)."""
     if not content or content.startswith(("http", "data:")):
@@ -2324,6 +2798,8 @@ def board_item_delete(iid):
     if it["kind"] == "image":
         _drop_file(it["content"], (iid,))
     ex("DELETE FROM board_items WHERE id=? AND workspace_id=?", (iid, W()))
+    # An arrow to a piece that is gone is a line pointing at nothing, so it goes with it.
+    ex("DELETE FROM board_conns WHERE workspace_id=? AND (a_id=? OR b_id=?)", (W(), iid, iid))
     return redirect(url_for("board_view", bid=it["board_id"]))
 
 
@@ -2474,7 +2950,8 @@ def first_week():
     ideas = c("SELECT COUNT(*) c FROM content_items WHERE workspace_id=?")
     days = len({str(r["created_at"])[:10] for r in q("SELECT created_at FROM audit_log WHERE workspace_id=? AND user_id=? ORDER BY id DESC LIMIT 400", (w, g.user["id"]))})
     nxt = q("SELECT name, date FROM key_dates WHERE workspace_id=? AND date>=? ORDER BY date LIMIT 1", (w, t.isoformat()), one=True)
-    have_numbers = c("SELECT COUNT(*) c FROM kpis WHERE workspace_id=?") > 0
+    import insights as _ins
+    have_numbers = _ins.has_any_numbers(w)
     stats = [("📝", "Posts planned or live", ideas), ("🚀", "Published this week", published), ("🗓️", "Coming up in 7 days", planned), ("✅", "Tasks finished", done), ("🔥", "Days you showed up", days)]
     share = f"My first week with Debut for {g.ws['name']}: {ideas} posts planned, {published} published, {done} tasks done. Planning content has never been this calm."
     from urllib.parse import quote
@@ -2507,6 +2984,16 @@ def analytics():
     w, series = W(), {}
     for r in q("SELECT * FROM kpis WHERE workspace_id=? AND period!='' ORDER BY period, id LIMIT 3000", (w,)):
         series.setdefault(r["metric"], []).append(dict(d=r["period"], v=num(r["value"]), t=num(r["target"]) if r["target"] else None))
+    # How the posts did, charted beside how the business did. These are summed from the post
+    # figures rather than copied into the Results Log: a person used to type reach against a post
+    # and watch the chart directly above the form stay flat, because the two halves of this page
+    # were reading different tables.
+    import insights as _ins
+    POST_LABEL = dict(reach="Post reach", views="Post views", likes="Likes", comments="Comments",
+                      saves="Saves", shares="Shares")
+    for metric, pts in _ins.post_series(w).items():
+        series.setdefault(POST_LABEL[metric], [])
+        series[POST_LABEL[metric]] = [dict(d=p["d"], v=p["v"], t=None) for p in pts]
     cards = []
     for name, pts in list(series.items())[:12]:
         last, prev = pts[-1], (pts[-2] if len(pts) > 1 else None)
@@ -2537,11 +3024,78 @@ def analytics():
         hit = [c["name"] for c in cards if c["pct"] is not None and c["pct"] > 100]
         if hit:
             working.append("Over target: " + ", ".join(hit[:3]) + ".")
+    # Published posts the owner can type numbers against, newest first, with a mark against the ones
+    # that already have some so nobody wonders whether a figure went in.
+    manual_posts = [dict(id=r["id"], title=(r["title"] or "Untitled"), when=(r["publish_date"] or "")[:10],
+                         has=bool(r["n"]))
+                    for r in q("""SELECT c.id, c.title, c.publish_date,
+                                         (SELECT COUNT(*) FROM post_stats s WHERE s.content_id = c.id
+                                          AND s.workspace_id = c.workspace_id) n
+                                  FROM content_items c
+                                  WHERE c.workspace_id=? AND c.status='Published'
+                                  ORDER BY c.publish_date DESC, c.id DESC LIMIT 40""", (w,))]
     import learn as _L
-    return render_template("analytics.html", works=_L.what_works(W()), works_line=_L.headline(W()),
+    return render_template("analytics.html", manual_posts=manual_posts,
+                           works=_L.what_works(W()), works_line=_L.headline(W()),
                            ig=_insights.summary(W()), ig_works=_insights.what_works(W()),
                            ig_tips=_insights.suggestions(W()), ig_line=_insights.headline(W()),
+                           week=_insights.latest_week(W()), weeks=_insights.recent_weeks(W()),
+                           auto_on=bool(g.ws["auto_insights"] if "auto_insights" in g.ws.keys() else 1),
                            cards=cards, camps=camps, funnel=funnel, working=working, **_health_ctx())
+
+
+@route("/analytics/numbers", methods=["POST"])
+@S.roles("owner", "admin", "lead", "manager")
+def analytics_numbers():
+    """Type in what a post did, for a post Debut did not publish.
+
+    Until this existed, post_stats was only ever written by the Instagram fetch, which only runs for
+    posts published through Debut with a connected account. Anyone posting by hand - which is
+    everyone before the Meta app is approved, and anyone on LinkedIn - had an empty analytics page,
+    an empty weekly review, and a planner that never learned anything. The numbers are the owner's
+    own, copied off the app that reported them.
+    """
+    try:
+        cid = int(request.form.get("content_id") or 0)
+    except ValueError:
+        cid = 0
+    row = q("SELECT * FROM content_items WHERE workspace_id=? AND id=?", (W(), cid), one=True)
+    if not row:
+        flash("That post is not in this workspace.")
+        return redirect(url_for("analytics") + "#bynumbers")
+    import insights as _ins
+    plat = request.form.get("platform") or row["channel"] or "instagram"
+    vals = {k: request.form.get(k) for k in _ins.POST_METRICS}
+    if not _ins.record_post(W(), cid, vals, plat):
+        flash("Put at least one number in before saving.")
+        return redirect(url_for("analytics") + "#bynumbers")
+    S.audit("stats_manual", f"content {cid} on {plat}")
+    flash(f"Saved. “{(row['title'] or 'That post')[:40]}” now counts everywhere results are shown.")
+    return redirect(url_for("analytics") + "#bynumbers")
+
+
+@route("/analytics/weekly", methods=["POST"])
+@S.roles("owner", "admin", "lead", "manager")
+def analytics_weekly():
+    """The weekly collection switch, and a way to run this week's review now rather than waiting."""
+    if request.form.get("do") == "now":
+        import insights as _ins
+        try:
+            import social as _soc
+            _soc.fetch_insights(W())
+        except Exception:
+            pass                    # no account connected, or Instagram is unreachable: review what is already here
+        # Pressed by hand, review the newest week there is anything to review. Waiting until next
+        # Monday to see numbers typed in this morning is not an answer.
+        start = _ins.newest_week_with_posts(W())
+        flash("Weekly review updated." if _ins.save_week_review(W(), start)
+              else "Nothing has been published with numbers against it yet, so there is nothing to compare.")
+    else:
+        on = 1 if request.form.get("auto") else 0
+        ex("UPDATE workspaces SET auto_insights=? WHERE id=?", (on, W()))
+        flash("Weekly collection is on. You will get a review every Monday." if on
+              else "Weekly collection is off. Nothing will be collected automatically.")
+    return redirect(url_for("analytics") + "#weekly")
 
 
 # ----------------------------------------------------------------- Marketing Health (KPIs + a single gap checklist, for a one-person marketing team)
@@ -2616,11 +3170,15 @@ def utm():
 @route("/ai")
 def ai_studio():
     industry = g.ws["industry"]
-    mine = [(k, v[0], C.AI_COST.get(k, 1) + (C.AI_RESEARCH_EXTRA if k in FORCE_RESEARCH else 0)) for k, v in AI_TASKS.items() if industry in AI_TASK_FOR.get(k, ())]
-    live = [(k, AI_TASKS[k][0], C.AI_COST.get(k, 1) + C.AI_RESEARCH_EXTRA) for k in AI_TASKS if k in FORCE_RESEARCH] if C.AI_WEB_SEARCH else []
-    rest = [(k, v[0], C.AI_COST.get(k, 1)) for k, v in AI_TASKS.items() if k not in AI_TASK_FOR and k not in FORCE_RESEARCH and k not in HIDDEN_TASKS]
-    return render_template("ai.html", tasks=mine + live + rest, n_mine=len(mine), n_live=len(live), ind=IND.get(industry), has_key=bool(C.ANTHROPIC_API_KEY),
-                           used=S.credits_used(W()), limit=g.plan["ai_credits"], web=C.AI_WEB_SEARCH, extra=C.AI_RESEARCH_EXTRA, force=sorted(FORCE_RESEARCH), voice=g.ws["ai_voice"] or "", lang=g.ws["ai_lang"] or "English", langs=list(AI_LANGS))
+    # The ones published weekly for the whole industry are not offered as something to generate:
+    # the answer already exists, is free on every plan, and a person has read it.
+    on = lambda k: k not in C.AI_TASKS_WEEKLY
+    mine = [(k, v[0], C.AI_COST.get(k, 1) + (C.AI_RESEARCH_EXTRA if k in FORCE_RESEARCH else 0)) for k, v in AI_TASKS.items() if industry in AI_TASK_FOR.get(k, ()) and on(k)]
+    live = [(k, AI_TASKS[k][0], C.AI_COST.get(k, 1) + C.AI_RESEARCH_EXTRA) for k in AI_TASKS if k in FORCE_RESEARCH and on(k)] if C.AI_WEB_SEARCH else []
+    rest = [(k, v[0], C.AI_COST.get(k, 1)) for k, v in AI_TASKS.items() if k not in AI_TASK_FOR and k not in FORCE_RESEARCH and k not in HIDDEN_TASKS and on(k)]
+    weekly = sorted(AI_TASKS[k][0] for k in C.AI_TASKS_WEEKLY if k in AI_TASKS)
+    return render_template("ai.html", tasks=mine + live + rest, n_mine=len(mine), n_live=len(live), ind=IND.get(industry), tasks_on=C.ai_live("tasks"),
+                           weekly=weekly, paid=g.plan["ai_credits"] > 0, used=S.credits_used(W()), limit=g.plan["ai_credits"], web=C.AI_WEB_SEARCH, extra=C.AI_RESEARCH_EXTRA, force=sorted(FORCE_RESEARCH), voice=g.ws["ai_voice"] or "", lang=g.ws["ai_lang"] or "English", langs=list(AI_LANGS))
 
 
 AI_LANGS = {"English": "English", "Hinglish": "Hinglish: natural Hindi and English mixed in Roman script, the way urban Indians talk and post (not translated textbook Hindi)", "Hindi": "Hindi in Devanagari script"}
@@ -2661,8 +3219,16 @@ def claude_call(system, prompt, max_tokens, research=False):
     return "".join(texts), list(sources.items())[:12]
 
 
-def ai_guard(cost):
-    """Shared checks before any AI call: configured, verified email, platform daily cap, monthly credits. Returns (error_response, used, limit)."""
+def ai_guard(cost, feature=None):
+    """Shared checks before any AI call: switched on, configured, verified email, platform daily cap, monthly credits. Returns (error_response, used, limit).
+
+    `feature` is the key in C.AI_FEATURES. Every one of the seven places that spends money on the
+    API comes through here, so this is the one gate that has to hold: hiding a button in a template
+    stops the button, not a POST. A feature that is switched off answers the same way whether or
+    not a key is set, so nothing leaks about the server's configuration either.
+    """
+    if feature and not C.ai_live(feature):
+        return (jsonify(error="That is not written by AI here. Debut publishes this weekly instead — see Latest Updates."), 404), 0, 0
     if not C.ANTHROPIC_API_KEY:
         return (jsonify(error="AI is not configured on this server yet."), 400), 0, 0
     if S.needs_verify(g.user):
@@ -2701,16 +3267,20 @@ def ai_fail(e):
 @limiter.limit("5 per minute;60 per hour")
 def api_ai():
     d = S.jbody()
-    if not C.ANTHROPIC_API_KEY:
-        return jsonify(error="AI is not configured on this server yet."), 400
+    # The key check that used to sit here is ai_guard's job. Doing it twice let a caller tell
+    # whether this server has a key, by the difference between the two refusals.
     task = d.get("task")
     if task not in AI_TASKS or task in HIDDEN_TASKS:
         return jsonify(error="Unknown task"), 400
+    # Published weekly for the whole industry rather than written again for each customer.
+    if task in C.AI_TASKS_WEEKLY:
+        return jsonify(error="Debut writes this one for your whole industry every week — open "
+                             "Live news to read this week's, free on any plan."), 404
     research = bool(d.get("research")) or task in FORCE_RESEARCH
     if research and not C.AI_WEB_SEARCH:
         return jsonify(error="Live web research is switched off on this server."), 400
     cost = C.AI_COST.get(task, 1) + (C.AI_RESEARCH_EXTRA if research else 0)
-    err, used, limit = ai_guard(cost)
+    err, used, limit = ai_guard(cost, "tasks")
     if err:
         return err
     t = lambda k, n=1000: S.clean_text(d.get(k, ""), n)
@@ -2744,12 +3314,13 @@ def api_ask():
     question = S.clean_text(d.get("q", ""), 500)
     if not question:
         return jsonify(error="Type a question first."), 400
-    if not C.ANTHROPIC_API_KEY:
-        return jsonify(error="AI is not configured on this server yet."), 400
+    # The key check that used to sit here is ai_guard's job, and doing it twice meant a switched-off
+    # feature answered "AI is not configured" when there was no key and "we publish this weekly"
+    # when there was - telling anyone who asked whether this server has a key.
     if S.needs_verify(g.user):
         return jsonify(error="Please verify your email to use Ask Debut."), 403
     cost = C.AI_COST.get("ask_debut", 1)
-    err, used, limit = ai_guard(cost)
+    err, used, limit = ai_guard(cost, "ask")
     if err:
         return err
     parts = ["The user is asking a question inside their own marketing workspace. Answer directly and specifically using the context below where relevant. "
@@ -3451,7 +4022,14 @@ def pulse_page():
     watch_rows = q("SELECT * FROM watchlist WHERE workspace_id=? ORDER BY id DESC", (W(),))
     return render_template("pulse.html", data=data, age=age, watch=watch, watch_rows=watch_rows, limit=g.plan["watch"], can_refresh=g.role in PULSE_ROLES and g.role != "viewer",
                            wait=max(0, C.PULSE_MIN_REFRESH_MINUTES - int(age)) if age is not None else 0, stale=age is None or age > C.PULSE_CACHE_MINUTES,
-                           yt=bool(C.YOUTUBE_API_KEY), provider=C.NEWS_PROVIDER, countries=HOLIDAY_COUNTRIES, year=S.today().year, ai=bool(C.ANTHROPIC_API_KEY), cost=C.AI_COST.get("pulse_brief", 2))
+                           yt=bool(C.YOUTUBE_API_KEY), provider=C.NEWS_PROVIDER, countries=HOLIDAY_COUNTRIES, year=S.today().year, ai=C.ai_live("pulse"), cost=C.AI_COST.get("pulse_brief", 2),
+                           # The hand-picked list, which news_snapshot.py has always said is "shown
+                           # on Latest Updates above your live feeds" - and never was, because
+                           # nothing imported it. The RSS feeds it exists to cover for are exactly
+                           # the ones a host's network can block, so on those servers this page had
+                           # nothing on it at all. Its age goes with it: a six-week-old "latest"
+                           # list is worse than none, because it looks current.
+                           picks=NEWS.SNAPSHOT, picks_as_of=NEWS.AS_OF, picks_age=NEWS.stale_days(S.today()))
 
 
 @route("/pulse/refresh", methods=["POST"])
@@ -3535,7 +4113,7 @@ def pulse_brief():
     if not data or not any(g_["items"] for g_ in data["groups"]):
         return jsonify(error="Refresh Market Pulse first so there is something to analyse."), 400
     cost = C.AI_COST.get("pulse_brief", 2)
-    err, used, limit = ai_guard(cost)
+    err, used, limit = ai_guard(cost, "pulse")
     if err:
         return err
     items, n = [], 0
@@ -3556,3 +4134,501 @@ def pulse_brief():
         return ai_fail(e)
     ins("ai_usage", dict(workspace_id=W(), user_id=g.user["id"], task="pulse_brief", credits=cost, month=S.month_key()))
     return jsonify(text=text, sources=[], used=used + cost, limit=limit)
+
+
+# ------------------------------------------------------------------ a board built from the brief
+BOARD_AI_MAX = 22          # a wall you can take in, not a dump of everything the model thought of
+
+
+BOARD_COL, BOARD_GAP = 3, 24
+
+
+def _wide_size(kind, data):
+    """How big a table or a shot list needs to be to show what is in it, within reason."""
+    if kind == "table":
+        grid = (data or {}).get("rows") or [[""]]
+        return (min(960, max(420, 40 + 132 * len(grid[0]))),
+                min(600, max(160, 56 + 30 * len(grid))))
+    if kind == "todo":
+        n = len((data or {}).get("items") or [])
+        return 300, min(520, max(140, 54 + 28 * n))
+    return BOARD_SIZE.get(kind, dict(w=ITEM_W, h=ITEM_H))["w"], BOARD_SIZE.get(kind, dict(w=ITEM_W, h=ITEM_H))["h"]
+
+
+COLLAGE_W = ITEM_W * 4 + BOARD_GAP * 3          # four columns' worth: the width a board starts at
+COLLAGE_STEP = 12                               # how finely a piece may slide sideways while packing
+
+
+def _collage_size(kind, data, first_image):
+    """How big each piece wants to be.
+
+    The old layout gave every piece the same 240x170 rectangle, so a board came out as a grid of
+    identical boxes - a spreadsheet of cards, which is the one thing a mood board must not look
+    like. A photograph wants to be the biggest thing on the wall and roughly square; a colour wants
+    to be a narrow chip so the whole palette reads as one run; a link is one line of text and does
+    not need the height of a photograph.
+    """
+    if kind == "heading":
+        return COLLAGE_W, 80
+    if kind in ("table", "todo"):
+        return _wide_size(kind, data)
+    if kind == "image":
+        return (ITEM_W * 2 + BOARD_GAP, ITEM_H * 2 + BOARD_GAP) if first_image else (ITEM_W, 240)
+    if kind == "color":
+        return (COLLAGE_W - BOARD_GAP * 4) // 5, 150
+    if kind == "link":
+        return ITEM_W, 64
+    if kind == "shape":
+        s = BOARD_SIZE["shape"]
+        return s["w"], s["h"]
+    return ITEM_W, ITEM_H
+
+
+def _collage(pieces):
+    """Pack the pieces the way a person pins things to a wall: biggest first, nothing overlapping,
+    no gap left unused if something fits in it.
+
+    A skyline packer. For each piece every sideways position is tried and the one that sits highest
+    wins, ties going left - which is what fills the hole beside a tall photo with a row of colour
+    chips instead of leaving a column of empty wall. Headings break the line and start a fresh row,
+    because a heading labels what comes after it.
+
+    Only where things start. The canvas is free-form and every piece can be dragged afterwards.
+    """
+    cols = max(1, COLLAGE_W // COLLAGE_STEP)
+    sky = [0] * cols
+    seen_image = False
+
+    def place(w, h, whole_row=False):
+        span = max(1, -(-w // COLLAGE_STEP))
+        if whole_row:
+            y, x = max(sky), 0
+        else:
+            best = None
+            for c in range(0, max(1, cols - span + 1)):
+                top = max(sky[c:c + span] or [0])
+                if best is None or top < best[0]:
+                    best = (top, c)
+            y, x = best[0], best[1] * COLLAGE_STEP
+        for c in range(x // COLLAGE_STEP, min(cols, x // COLLAGE_STEP + span)):
+            sky[c] = y + h + BOARD_GAP
+        return x, y
+
+    i = 0
+    while i < len(pieces):
+        p = pieces[i]
+        kind = p["kind"]
+        # A palette is one thing, so the whole run of colours is laid on one line. Packed
+        # individually they went wherever a hole happened to be, and five chips scattered across a
+        # wall read as five unrelated colours rather than as the palette.
+        if kind == "color":
+            run = i
+            while run < len(pieces) and pieces[run]["kind"] == "color":
+                run += 1
+            group = pieces[i:run]
+            cw, ch = _collage_size("color", None, False)
+            total = len(group) * cw + (len(group) - 1) * BOARD_GAP
+            x0, y0 = place(min(total, COLLAGE_W), ch, whole_row=total > COLLAGE_W - 2 * COLLAGE_STEP)
+            for n, cp in enumerate(group):
+                cp.update(x=BOARD_GAP + x0 + n * (cw + BOARD_GAP), y=BOARD_GAP + y0, w=cw, h=ch, z=1)
+            i = run
+            continue
+        w, h = _collage_size(kind, p.get("data"), kind == "image" and not seen_image)
+        if kind == "image":
+            seen_image = True
+        w = min(w, COLLAGE_W)
+        x, y = place(w, h, whole_row=(kind == "heading"))
+        p.update(x=BOARD_GAP + x, y=BOARD_GAP + y, w=w, h=h, z=1)
+        i += 1
+    return pieces
+
+
+@route("/moodboards/<int:bid>/generate", methods=["POST"])
+def board_generate(bid):
+    """Build a whole moodboard out of what the owner has already told Debut about the business.
+
+    The pieces are the ones a marketing wall actually needs - a palette with real hex values, what
+    the words should sound like, what to photograph, what to avoid, and a shot list to tick off -
+    rather than a page of adjectives. Colours come back as hex and are validated as hex; everything
+    else goes through the same guard as the deck and studio writers, so a figure the owner never
+    gave us never ends up pinned to the wall as though it were true.
+    """
+    board_or_404(bid)
+    if g.role in ("viewer", "client"):
+        abort(403)
+    import studio as _st
+    err, used, limit = ai_guard(C.AI_COST.get("board", 4), "board")
+    if err:
+        return err if request.is_json else (flash(err[0].get_json().get("error", "AI is unavailable.")),
+                                            redirect(url_for("board_view", bid=bid)))[1]
+    have = q("SELECT COUNT(*) c FROM board_items WHERE board_id=? AND workspace_id=?", (bid, W()), one=True)["c"]
+    if have + BOARD_AI_MAX > 300:
+        flash("This board is nearly full. Make a new one and generate there.")
+        return redirect(url_for("board_view", bid=bid))
+
+    facts = _st.brand_facts(g.ws)
+    brand = g.ws["name"].replace(" (demo)", "")
+    ind = _st.IND.get(g.ws["industry"])
+    brief = S.clean_text(request.form.get("brief"), 400)
+    known = "\n".join(f"- {label}: {facts[key]}" for key, _n, label, _e in _st.FACT_FIELDS if facts.get(key)) or "- nothing yet"
+
+    # Her own spreadsheet, if she attached one. This is the difference between a board built from
+    # adjectives and a board built from what she actually sells: the real product names, the real
+    # prices, the real stock. The rows go in as facts, and - because they are facts she gave us -
+    # into the allow-list below, so the invention guard does not strip her own prices back out.
+    sheet_grids, sheet_note = [], ""
+    if (sf := request.files.get("sheet")) and getattr(sf, "filename", ""):
+        import sheetio
+        raw = sf.read(BOARD_FILE_MAX + 1)
+        if len(raw) > BOARD_FILE_MAX:
+            sheet_note = "That spreadsheet is over 10 MB, so the board was built without it."
+        else:
+            sheet_grids, err = sheetio.read_grids(raw, sf.filename)
+            if err:
+                sheet_note = f"The board was built without your spreadsheet — {err[0].lower() + err[1:]}"
+    sheet_blob = " ".join(c for gr in sheet_grids for r in gr["rows"] for c in r)
+    sheet_txt = ""
+    if sheet_grids:
+        parts = []
+        for gr in sheet_grids[:2]:
+            body = "\n".join(" | ".join(r) for r in gr["rows"][:40])
+            parts.append(f"SHEET “{gr['name']}”:\n{body}")
+        sheet_txt = ("\n\nTHEIR OWN SPREADSHEET, which they just uploaded. Every figure, name and date "
+                     "in it is true and you may use it word for word:\n" + "\n\n".join(parts)[:3000] +
+                     "\n\nWork from these rows. The ideas table must be about these actual items - name "
+                     "them - and the shot list must be of things in this sheet.")
+    prompt = (
+        f"Build a moodboard for an Indian small business to work from when it shoots and writes its "
+        f"social media.\n\nBRAND: {brand}\nINDUSTRY: {ind['label']}\n"
+        f"WHAT THEY ASKED FOR: {brief or 'a working wall for the season ahead'}\n\n"
+        f"WHAT IS TRUE ABOUT THIS BUSINESS (the ONLY facts you may state):\n{known}"
+        f"{sheet_txt}\n\n"
+        "Make it specific to this business - its material, its occasion, who buys from it, where it "
+        "sells. A board that would suit any shop in the country is a failure.\n\n"
+        "RULES:\n"
+        "1. Never state a price, discount, percentage, rating, or count of customers or orders that "
+        "is not in the material above, word for word.\n"
+        "2. Colours must be real hex codes that work together and suit this business, not a stock "
+        "palette. Name each one for what it is drawn from.\n"
+        "3. Write for the person doing the work. 'Shoot on the terrace before 9am, the light is "
+        "softer' is useful; 'authentic warm aesthetic' is not.\n\n"
+        'Return ONLY JSON: {"title":"short board name",'
+        '"colors":[{"hex":"#rrggbb","name":"what it is drawn from"}],'
+        '"voice":"two or three sentences on how the words should sound",'
+        '"notes":["a short note","another"],'
+        '"avoid":["something not to do"],'
+        '"shots":["a photo to take","another"],'
+        '"ideas":[["Idea","Channel","When"],["...","...","..."]]}'
+        " with 5 or 6 colors, 3 notes, 2 avoid, 5 shots and 4 idea rows plus the header row.")
+    try:
+        text, _ = claude_call(_st.SYSTEM, prompt, 3000)
+        m = re.search(r"\{.*\}", text, re.S)
+        if not m:
+            raise ValueError("no json")
+        got = json.loads(m.group(0))
+    except Exception:
+        flash("The board did not come back from Deb. Nothing was added and no credits were used."
+              + (" " + sheet_note if sheet_note else ""))
+        return redirect(url_for("board_view", bid=bid))
+
+    allowed = _st._deck_allowed(facts, (brief + " " + sheet_blob)[:20000], brand)
+    def ok(t):
+        t = S.clean_text(t, 300)
+        return "" if (not t or _st._invented(t, allowed)) else t
+
+    rows, refused = [], 0
+    title = ok(got.get("title")) or f"{brand} — the look"
+    rows.append(("heading", title, ""))
+    for cdef in (got.get("colors") or [])[:6]:
+        if not isinstance(cdef, dict):
+            continue
+        hexv = str(cdef.get("hex") or "").strip()
+        if not re.match(r"^#[0-9a-fA-F]{6}$", hexv):
+            continue                       # a colour that is not a colour is dropped, never guessed
+        rows.append(("color", hexv, ok(cdef.get("name"))[:120]))
+    if (v := ok(got.get("voice"))):
+        rows.append(("note", "How it should sound\n\n" + v, ""))
+    for n in (got.get("notes") or [])[:3]:
+        t = ok(n)
+        rows.append(("note", t, "")) if t else None
+    av = [a for a in (ok(x) for x in (got.get("avoid") or [])[:2]) if a]
+    if av:
+        rows.append(("note", "Not this\n\n" + "\n".join("– " + a for a in av), ""))
+    shots = [s for s in (ok(x) for x in (got.get("shots") or [])[:6]) if s]
+    if shots:
+        rows.append(("todo", "\n".join(shots), "Shots to get"))
+    grid = [[ok(c)[:60] for c in r[:4]] for r in (got.get("ideas") or [])[:5] if isinstance(r, (list, tuple))]
+    grid = [r for r in grid if any(r)]
+    if len(grid) > 1:
+        rows.append(("grid", grid, "Ideas to try"))
+    # Her spreadsheet goes up on the wall too, next to the ideas built from it. A board that quotes
+    # her numbers while hiding the sheet they came from is one she would have to take on trust.
+    for gr in sheet_grids[:2]:
+        rows.append(("grid", gr["rows"], gr["name"]))
+    rows = [r for r in rows if r[1]][:BOARD_AI_MAX]
+    # Count only what Deb wrote. Her own uploaded sheets are on the list too, and they are not
+    # evidence that the model had anything to say.
+    if len(rows) - len(sheet_grids[:2]) < 3:
+        flash("Deb could not build a board from what it knows yet. Fill in more under "
+              "“What is true about it” in the Create studio and try again."
+              + (" " + sheet_note if sheet_note else ""))
+        return redirect(url_for("board_view", bid=bid))
+
+    pieces = []
+    for kind, content, cap in rows:
+        if kind == "grid":                     # already split into cells, never re-parsed from text
+            kind, content = "table", _table_json(content)
+        elif kind in BOARD_RICH:
+            content = _board_rich(kind, content, {})
+        if not content:
+            continue
+        data = json.loads(content) if kind in BOARD_RICH else None
+        pieces.append(dict(kind=kind, content=content, caption=cap, data=data))
+    for p in _collage(pieces):
+        ins("board_items", dict(workspace_id=W(), board_id=bid, kind=p["kind"], content=p["content"],
+                                caption=p["caption"], x=p["x"], y=p["y"], w=p["w"], h=p["h"], z=p["z"]))
+    # Same omission as the studio rewrite: ai_guard checked the four credits, nothing spent them.
+    # This feature is off by default, but config.py invites turning it back on, so an unmetered
+    # call was waiting there for whenever that happened.
+    S.ai_record(W(), "board", C.AI_COST.get("board", 4), g.user["id"])
+    S.audit("board_generate", f"board {bid}: {len(pieces)} items")
+    made = f"Deb built {len(pieces)} pieces from what it knows about {brand}"
+    made += (" and the spreadsheet you gave it. " if sheet_grids else ". ")
+    flash(made + "Move anything, change anything, delete what does not fit."
+          + (" " + sheet_note if sheet_note else ""))
+    return redirect(url_for("board_view", bid=bid))
+
+
+# ------------------------------------------------------------------ tables that behave like tables
+def _grid_of(it):
+    try:
+        g = json.loads(it["content"] or "{}")
+        rows = g.get("rows") or []
+        return [[str(c or "") for c in r] for r in rows] if rows else []
+    except (ValueError, TypeError):
+        return []
+
+
+@route("/moodboards/item/<int:iid>/cell", methods=["POST"])
+def board_cell(iid):
+    """One cell, changed where it sits.
+
+    A table used to be editable only by retyping the whole thing into a textarea, which is not how
+    anyone edits a table. This saves a single cell, so the grid on the canvas can be typed into.
+    """
+    if g.role in ("viewer", "client"):
+        abort(403)
+    it = q("SELECT * FROM board_items WHERE id=? AND workspace_id=? AND kind='table'", (iid, W()), one=True) or abort(404)
+    d = S.jbody()
+    grid = _grid_of(it)
+    try:
+        r, c = int(d.get("r")), int(d.get("c"))
+    except (TypeError, ValueError):
+        abort(400)
+    if not (0 <= r < len(grid) and 0 <= c < len(grid[r])):
+        abort(400)
+    grid[r][c] = S.clean_text(d.get("v"), 120).strip()
+    ex("UPDATE board_items SET content=? WHERE id=? AND workspace_id=?",
+       (json.dumps(dict(rows=grid)), iid, W()))
+    return jsonify(ok=True)
+
+
+@route("/moodboards/item/<int:iid>/grid", methods=["POST"])
+def board_grid(iid):
+    """Add or remove a row or a column, the way a spreadsheet does."""
+    if g.role in ("viewer", "client"):
+        abort(403)
+    it = q("SELECT * FROM board_items WHERE id=? AND workspace_id=? AND kind='table'", (iid, W()), one=True) or abort(404)
+    grid = _grid_of(it)
+    if not grid:
+        abort(400)
+    op = (request.form.get("op") or S.jbody().get("op") or "").strip()
+    wide = len(grid[0])
+    if op == "row+" and len(grid) < 60:
+        grid.append([""] * wide)
+    elif op == "row-" and len(grid) > 1:
+        grid.pop()
+    elif op == "col+" and wide < 12:
+        for r in grid:
+            r.append("")
+    elif op == "col-" and wide > 1:
+        for r in grid:
+            r.pop()
+    else:
+        # Refusing past the edges rather than silently doing nothing elsewhere: the limits are
+        # what the canvas can show legibly, and the message says so.
+        return jsonify(ok=False, error="A table holds between 1 and 60 rows and 1 to 12 columns."), 400
+    ex("UPDATE board_items SET content=? WHERE id=? AND workspace_id=?",
+       (json.dumps(dict(rows=grid)), iid, W()))
+    return jsonify(ok=True, rows=len(grid), cols=len(grid[0]))
+
+
+@route("/moodboards/item/<int:iid>/table.csv")
+def board_table_csv(iid):
+    """The table as a file a spreadsheet opens. A wall you cannot get the numbers back out of is a picture."""
+    it = q("SELECT * FROM board_items WHERE id=? AND workspace_id=? AND kind='table'", (iid, W()), one=True) or abort(404)
+    buf = io.StringIO()
+    csv.writer(buf).writerows(_grid_of(it))
+    name = re.sub(r"[^A-Za-z0-9_-]+", "-", (it["caption"] or "table")).strip("-") or "table"
+    return Response("﻿" + buf.getvalue(), mimetype="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{name}.csv"'})
+
+
+@route("/moodboards/item/<int:iid>/table.xlsx")
+def board_table_xlsx(iid):
+    """One table as a real Excel file, headers styled and the top row frozen.
+
+    CSV was already here, but a CSV is a text file with commas in it: open it twice and Excel has
+    guessed the types again, lost the header styling and turned a size like 6-12 into a date. For a
+    price list someone keeps working in, the workbook is the honest format.
+    """
+    import sheetio
+    it = q("SELECT * FROM board_items WHERE id=? AND workspace_id=? AND kind='table'", (iid, W()), one=True) or abort(404)
+    name = sheetio.safe_filename(it["caption"] or "table", "table")
+    data = sheetio.write_workbook([(it["caption"] or "Table", _grid_of(it))], _board_accent())
+    return Response(data, mimetype=sheetio.XLSX_MIME,
+                    headers={"Content-Disposition": f'attachment; filename="{name}.xlsx"'})
+
+
+def _board_accent():
+    """The workspace's own colour for the header row, as Excel wants it: six hex digits, no hash.
+
+    The downloaded sheet should look like it came from her business, not from whichever colour this
+    app shipped with.
+    """
+    try:
+        hexv = (S.brand_shades(g.ws) or {}).get("pri") or ""
+    except Exception:
+        hexv = ""
+    m = re.match(r"^#?([0-9a-fA-F]{6})$", str(hexv))
+    return m.group(1).upper() if m else "7C5CD6"
+
+
+@route("/moodboards/<int:bid>/board.xlsx")
+def board_xlsx(bid):
+    """The whole wall as one workbook: a tab per table, then a tab for everything else on it.
+
+    A board is where the thinking happens, but the thinking has to leave the building - into a
+    supplier's inbox, a printout for the counter, a sheet an accountant will actually open. Four
+    tables on a board used to mean four separate CSV downloads and no record of the palette, the
+    notes or the shot list at all.
+    """
+    import sheetio
+    b = board_or_404(bid)
+    items = q("SELECT * FROM board_items WHERE board_id=? AND workspace_id=? ORDER BY y, x", (bid, W()))
+    sheets, other = [], []
+    for it in items:
+        k = it["kind"]
+        if k == "table":
+            sheets.append((it["caption"] or "Table", _grid_of(it)))
+        elif k == "color":
+            other.append(["Colour", it["caption"] or "", it["content"] or ""])
+        elif k == "todo":
+            for line in (json.loads(it["content"] or "{}").get("items") or []):
+                other.append(["To do" if not line.get("d") else "Done", it["caption"] or "", line.get("t") or ""])
+        elif k == "heading":
+            other.append(["Heading", "", (json.loads(it["content"] or "{}").get("t") or "")])
+        elif k == "shape":
+            d = json.loads(it["content"] or "{}")
+            if d.get("t"):
+                other.append(["Label", it["caption"] or "", d["t"]])
+        elif k in ("note", "link", "image"):
+            other.append([k.title(), it["caption"] or "", it["content"] or ""])
+    if other:
+        sheets.append(("On the board", [["What", "Caption", "Detail"]] + other))
+    if not sheets:
+        flash("There is nothing on this board to put in a spreadsheet yet.")
+        return redirect(url_for("board_view", bid=bid))
+    name = sheetio.safe_filename(b["name"] or "moodboard", "moodboard")
+    data = sheetio.write_workbook(sheets, _board_accent())
+    S.audit("board_xlsx", f"board {bid}: {len(sheets)} sheets")
+    return Response(data, mimetype=sheetio.XLSX_MIME,
+                    headers={"Content-Disposition": f'attachment; filename="{name}.xlsx"'})
+
+
+@route("/moodboards/<int:bid>/board.png")
+def board_png(bid):
+    """The whole wall as one picture.
+
+    A board is made to be shown to somebody who will never log in: the photographer before the
+    shoot, the printer, the client signing off a look. A share link is a web page and a workbook is
+    a spreadsheet; what people actually send each other is an image, and until now the only way to
+    get one was a screenshot of half the board.
+    """
+    import boardpng
+    b = board_or_404(bid)
+    items = q("SELECT * FROM board_items WHERE board_id=? AND workspace_id=? ORDER BY z, id", (bid, W()))
+    if not items:
+        flash("There is nothing on this board to make a picture of yet.")
+        return redirect(url_for("board_view", bid=bid))
+    ws = q("SELECT name FROM workspaces WHERE id=?", (W(),), one=True)
+
+    def bytes_of(content):
+        """Our own stored files, plus a pasted data: picture — but never somebody else's address,
+        which would make this download endpoint a way to send the server anywhere."""
+        c = content or ""
+        if c.startswith("data:image/") and ";base64," in c and "svg" not in c.split(";")[0]:
+            try:
+                import base64
+                return base64.b64decode(c.split(";base64,", 1)[1], validate=True)
+            except Exception:
+                return None
+        return S.read_media(c)[0]
+
+    try:
+        data = boardpng.render(dict(b), [dict(i) for i in items], bytes_of, (ws or {}).get("name") or "")
+    except Exception:
+        current_app.logger.exception("board png failed")
+        flash("That board could not be turned into a picture. Try again, or download it as Excel.")
+        return redirect(url_for("board_view", bid=bid))
+    S.audit("board_png", f"board {bid}: {len(items)} pieces")
+    return Response(data, mimetype="image/png",
+                    headers={"Content-Disposition": f'attachment; filename="{boardpng.filename(b["name"])}"'})
+
+
+# ---------------------------------------------------------------------- connectors between items
+@route("/moodboards/<int:bid>/connect", methods=["POST"])
+def board_connect(bid):
+    """Join two pieces with an arrow that stays joined.
+
+    A drawn arrow is a picture of a relationship: move either end and it is wrong, and nobody
+    rearranges a wall without moving things. This one is stored as the two items it joins, so it
+    is recomputed from wherever they happen to be.
+    """
+    board_or_404(bid)
+    if g.role in ("viewer", "client"):
+        abort(403)
+    d = S.jbody()
+    try:
+        a, b = int(d.get("a")), int(d.get("b"))
+    except (TypeError, ValueError):
+        return jsonify(error="Pick two pieces."), 400
+    if a == b:
+        return jsonify(error="An arrow needs two different pieces."), 400
+    live = {r["id"] for r in q("SELECT id FROM board_items WHERE board_id=? AND workspace_id=? AND id IN (?,?)",
+                               (bid, W(), a, b))}
+    if live != {a, b}:
+        return jsonify(error="One of those is no longer on the board."), 404
+    style = (d.get("style") or "arrow").strip()
+    if style not in ("arrow", "line", "dashed"):
+        style = "arrow"
+    label = S.clean_text(d.get("label"), 60)
+    dup = q("SELECT id FROM board_conns WHERE board_id=? AND workspace_id=? AND a_id=? AND b_id=?",
+            (bid, W(), a, b), one=True)
+    if dup:
+        return jsonify(ok=True, id=dup["id"], existing=True)
+    if q("SELECT COUNT(*) c FROM board_conns WHERE board_id=? AND workspace_id=?", (bid, W()), one=True)["c"] >= 200:
+        return jsonify(error="That is as many arrows as one board holds."), 400
+    cid = ins("board_conns", dict(workspace_id=W(), board_id=bid, a_id=a, b_id=b, style=style, label=label))
+    return jsonify(ok=True, id=cid, a=a, b=b, style=style, label=label)
+
+
+@route("/moodboards/conn/<int:cid>/delete", methods=["POST"])
+def board_conn_delete(cid):
+    if g.role in ("viewer", "client"):
+        abort(403)
+    row = q("SELECT * FROM board_conns WHERE id=? AND workspace_id=?", (cid, W()), one=True) or abort(404)
+    ex("DELETE FROM board_conns WHERE id=? AND workspace_id=?", (cid, W()))
+    if request.is_json or request.headers.get("X-Requested-With") == "fetch":
+        return jsonify(ok=True)
+    return redirect(url_for("board_view", bid=row["board_id"]))

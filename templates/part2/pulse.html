@@ -6,6 +6,22 @@ Sources on: news ({{ {'google_rss': 'Google News', 'gnews': 'GNews', 'newsdata':
 <div class="pl-bar"><div class="pl-tabs" role="tablist" aria-label="News view"><button type="button" class="on" data-v="all">All</button><button type="button" data-v="head">Headlines</button><button type="button" data-v="trend">Trending</button><button type="button" data-v="topics">Topics I follow</button></div>
 <label class="pl-lang">🌐 Read in <select id="pl-lang" aria-label="Translate headlines into"><option value="">English</option><option value="hi">हिन्दी</option><option value="ta">தமிழ்</option><option value="te">తెలుగు</option><option value="bn">বাংলা</option><option value="mr">मराठी</option><option value="gu">ગુજરાતી</option><option value="kn">ಕನ್ನಡ</option><option value="ml">മലയാളം</option><option value="pa">ਪੰਜਾਬੀ</option></select></label></div>
 {% if wait and can_refresh %}<div class="banner">Refreshed recently. You can refresh again in about {{ wait }} minute(s).</div>{% endif %}
+{# Picked by hand and shown first, every time. The live feeds below are RSS, and a slow, rate-limited
+   or network-blocked feed leaves this page empty -- which is precisely when a reader most needs
+   something on it. The age is printed rather than hidden: a list that is months old must not read
+   as "latest". #}
+{% if picks %}<section class="card" aria-labelledby="picks-h">
+  <div class="head" style="margin:0 0 8px"><h2 id="picks-h" style="margin:0;font-size:17px">📌 What changed in marketing, checked by hand</h2>
+    <span class="muted" style="font-size:13px">{{ picks_as_of }}{% if picks_age > 21 %} · <b style="color:var(--warn)">{{ picks_age }} days old</b>{% endif %}</span></div>
+  {% if picks_age > 45 %}<p class="muted" style="font-size:13px">⚠ This list has not been checked in {{ picks_age }} days. Treat the live headlines below as the current picture.</p>{% endif %}
+  <ul class="pl-picks" style="list-style:none;padding:0;margin:0;display:grid;gap:10px">
+    {% for p in picks %}<li style="padding-bottom:10px;border-bottom:1px solid var(--line)">
+      <a href="{{ p.url }}" target="_blank" rel="noopener noreferrer"><b>{{ p.title }}</b></a>
+      <div class="muted" style="font-size:12px;margin:2px 0 4px">{{ p.source }} · {{ p.date }} · {{ p.category }}</div>
+      <div style="font-size:14px">{{ p.summary }}</div>
+    </li>{% endfor %}
+  </ul>
+</section>{% endif %}
 {% if not data %}<div class="card"><b>Nothing here yet</b><p class="muted">Press <b>Refresh now</b> to pull live headlines, trending searches{% if yt %} and videos{% endif %} for the {{ watch|length }} thing(s) you track below. {% if not can_refresh %}Ask an owner, admin, lead or manager to refresh.{% endif %}</p></div>
 {% else %}
 {% if data['terms'] %}<div class="card pv" data-pv="trend"><b>📈 Rising in headlines</b> <span class="muted">— words and phrases that keep appearing across your sources{% if data['terms'][0]|length > 2 %}; “new” means it wasn't in the last refresh{% endif %}</span>

@@ -3,9 +3,26 @@
 <div class="head"><h1>Instagram grid</h1><a class="btn ghost sm" href="{{ url_for('studio.studio') }}">← Back to Create</a></div>
 <p class="muted">See how your profile will look before you post. Newest on top. {% if canwrite %}Drag a planned post onto another to swap their dates.{% endif %}</p>
 {% if rows %}<div class="igwrap"><div class="igprof"><span class="igav">{{ ws['name'][:1]|upper }}</span><div><b>{{ ws['name']|replace(' (demo)', '') }}</b><small>{{ posted }} posted · {{ planned }} planned</small></div></div>
-<div class="igrid" id="igrid">{% for r in rows %}{% set done = r['status'] == 'Published' %}<a class="itile{{ ' pub' if done }}{{ ' nod' if not r['thumb'] }}" href="{{ url_for('studio.studio', item=r['id']) }}" data-id="{{ r['id'] }}" data-done="{{ 1 if done }}" title="{{ r['title'] }}" {% if canwrite and not done %}draggable="true"{% endif %}>{% if r['thumb'] %}<img src="{{ r['thumb'] }}" alt="{{ r['title'] }}" loading="lazy" draggable="false">{% else %}<span class="ino">{{ r['title'] }}<em>Tap to design</em></span>{% endif %}{% if r['format'] in ('Reel / Short', 'Video') %}<i class="ig-k">▶</i>{% elif r['format'] == 'Carousel' %}<i class="ig-k">❐</i>{% endif %}<small>{{ r['publish_date'][5:] }} · {{ 'Posted' if done else 'Planned' }}</small></a>{% endfor %}</div></div>
+{# Instagram trims every thumbnail on a profile to 3:4, whatever shape it was posted in, so a
+   4:5 design loses a strip off each side here and nowhere else. This page exists to catch exactly
+   that, and it used to show the full 4:5 — which is the one view that cannot show the problem.
+   The toggle puts the trimmed strips back so you can see what you are losing. #}
+<div class="igbar"><label class="igtog"><input type="checkbox" id="igfull"> <span>Show what Instagram trims</span></label><span class="muted igbar-n">Tiles are 3:4, the shape Instagram crops a profile to</span></div>
+<div class="igrid" id="igrid">{% for r in rows %}{% set done = r['status'] == 'Published' %}<a class="itile{{ ' pub' if done }}{{ ' nod' if not r['thumb'] }}" href="{{ url_for('studio.studio', item=r['id']) }}" data-id="{{ r['id'] }}" data-done="{{ 1 if done }}" title="{{ r['title'] }}" {% if canwrite and not done %}draggable="true"{% endif %}>{% if r['thumb'] %}<img src="{{ r['thumb'] }}" alt="{{ r['title'] }}" loading="lazy" draggable="false">{% else %}<span class="ino">{{ r['title'] }}<em>Tap to design</em></span>{% endif %}{% if r['format'] in ('Reel / Short', 'Video') %}<i class="ig-k">▶</i>{% elif r['format'] == 'Carousel' %}<i class="ig-k">❐</i>{% endif %}<small>{{ r['publish_date'][5:] }} · {{ 'Posted' if done else 'Planned' }}</small></a>{% endfor %}{#
+   Somebody who lands on a profile sees the first nine tiles before they decide whether to follow,
+   so the first three rows are what the profile is. Up to nine, the slots with nothing in them are
+   shown as what they are — empty, and a place to put something — rather than left off, which made
+   a profile with three posts look finished. Nothing is invented: an empty slot says it is empty.
+#}{% if canwrite and rows|length < 9 %}{% for n in range(9 - rows|length) %}<a class="itile igslot" href="{{ url_for('studio.studio') }}"><span class="ino">＋<em>Plan a post</em></span></a>{% endfor %}{% endif %}</div>
+{% if rows|length < 9 %}<p class="muted igfirst">The first nine are what somebody sees before they decide to follow. {{ 9 - rows|length }} still open.</p>{% endif %}</div>
 <p class="muted" id="igmsg" role="status" style="text-align:center"></p>
 <script>(function(){var g=document.getElementById("igrid");if(!g)return;var drag=null,msg=document.getElementById("igmsg");
+// Showing the trim is a class on the grid, not a redraw: the tile keeps its place, its ratio opens
+// out from 3:4 to the 4:5 that was designed, and the strips Instagram takes appear at the sides.
+var full=document.getElementById("igfull");
+if(full){try{full.checked=localStorage.getItem("ig-full")==="1";}catch(e){}
+  var paint=function(){g.classList.toggle("showtrim",full.checked);try{localStorage.setItem("ig-full",full.checked?"1":"0");}catch(e){}};
+  full.addEventListener("change",paint);paint();}
 g.addEventListener("dragstart",function(e){var t=e.target.closest(".itile");if(!t||t.dataset.done)return;drag=t;t.classList.add("dragging");e.dataTransfer.effectAllowed="move";try{e.dataTransfer.setData("text/plain",t.dataset.id);}catch(x){}});
 g.addEventListener("dragend",function(){if(drag)drag.classList.remove("dragging");[].forEach.call(g.querySelectorAll(".dropat"),function(x){x.classList.remove("dropat");});drag=null;});
 g.addEventListener("dragover",function(e){var t=e.target.closest(".itile");if(drag&&t&&!t.dataset.done&&t!==drag){e.preventDefault();t.classList.add("dropat");}});

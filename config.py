@@ -101,7 +101,59 @@ SMTP_FROM = env("SMTP_FROM", "Debut <no-reply@example.com>")
 
 # --- AI (your key; usage is metered per plan)
 ANTHROPIC_API_KEY = env("ANTHROPIC_API_KEY")
-GTM_MODEL = env("GTM_MODEL", "claude-sonnet-5")
+GTM_MODEL = env("GTM_MODEL", "claude-haiku-5-5")
+# Was claude-sonnet-5 at $2/$10 per million tokens. Haiku 5.5 is $0.10/$0.50 on prompts under
+# 100K, which every prompt in this app is - about twenty times cheaper, and tied for the cheapest
+# first-party model anywhere at the time of writing (Google's Gemini 2.5 Flash-Lite is $0.10/$0.40,
+# OpenAI's cheapest is $0.10/$0.50). Neither is worth a second provider integration and a second
+# bill to save a fraction of a paisa per call. Confirm the string is enabled on your key, and
+# check the Launch Deck quality yourself before you rely on it: Haiku is a smaller model, and the
+# deck is the one thing customers are paying for.
+
+# Which AI features actually call the API and cost you money. Everything not listed here keeps its
+# page and its buttons where they still make sense without AI, and simply does not make the call.
+#
+# Why this exists: most of what the AI Studio produced was the same answer for everybody in an
+# industry - market research, trends, the news brief, a festival content calendar, buyer personas,
+# KPI frameworks. Paying per customer for one answer is the wrong shape. Those are written once a
+# week by hand and published, which costs nothing, reads better and is reviewed by a person.
+#
+# What stays live is what cannot be written in advance because it is about one customer's own
+# brand. Today that is the Launch Deck.
+#
+# Keys: launch_deck, board (Build a mood board with Deb), tasks (the 24 AI Studio tasks),
+#       ask (Ask Debut), pulse (Market Pulse brief), studio (Create draft), rewrite (Create rewrite),
+#       caption (writing a caption for a scheduled post that has none - see autofill.py; this one
+#       is reached by the publisher on a timer rather than by a click, so leaving it on spends
+#       money while nobody is watching. Off unless you deliberately add it.)
+# To turn the mood board builder back on, set AI_FEATURES=launch_deck,board - nothing else changes.
+AI_FEATURES = {s.strip() for s in (env("AI_FEATURES") or "launch_deck,tasks").split(",") if s.strip()}
+
+# Of the AI Studio's tasks, these are NOT generated per customer. Each one gives the same answer to
+# everybody in an industry — the market, the trends, the news, a festival calendar, who the buyer
+# is, which numbers to watch — so paying for it once per customer is paying fifty times for one
+# answer. They are written weekly by a person, checked, and published to every business in the
+# industry. That is cheaper, more consistent, and somebody has read it before a customer does.
+#
+# Everything not listed here is about one customer's own brand and is generated on demand — and
+# because the free plan carries no AI credits, generating anything at all is a paid action.
+AI_TASKS_WEEKLY_DEFAULT = (
+    "research_market,research_competitor,research_trends,"   # same market for everyone
+    "pulse_brief,"                                           # the same news
+    "calendar,"                                              # the same festivals
+    "personas,kpi,experiments,objections,"                   # the same industry playbook
+    "blog,creator_test,budget,moodboard"                     # the same briefs and benchmarks
+)
+# Overridable from the server settings, so moving one of these back onto the live API is a dashboard
+# change and a restart, not a code change and a deploy. Drop a name from the list and paying
+# customers can generate it again on demand; add a name and it becomes yours to publish weekly.
+# AI_TASKS_WEEKLY="" puts every task back on the live API — only do that knowing it costs per call.
+AI_TASKS_WEEKLY = {s.strip() for s in env("AI_TASKS_WEEKLY", AI_TASKS_WEEKLY_DEFAULT).split(",") if s.strip()}
+
+
+def ai_live(feature):
+    """Is this AI feature switched on, and is there a key to run it with?"""
+    return bool(ANTHROPIC_API_KEY) and feature in AI_FEATURES
 
 # --- billing (Razorpay Subscriptions). BILLING_MODE is an explicit, independent choice from APP_ENV/PROD:
 # PROD only controls proxy/security hardening (see app.py) and must be "production" behind a proxy like Render,
@@ -128,11 +180,20 @@ ALL_FEATURES = {"launch_deck", "content_ops", "promo_events", "influencers", "an
 # and put their IDs in RAZORPAY_PLAN_STARTER / _TEAM / _AGENCY.
 PLANS = OrderedDict([
     # Free forever: the core planning tools with small limits. New workspaces first get a trial of everything.
-    ("free", dict(name="Free", price=0, seats=1, clients=0, watch=3, ai_credits=5, records=250, boards=3, features={"ai"},
+    #
+    # No AI on the free plan, and no credits pretending otherwise. Free used to carry 5 credits and
+    # the "ai" feature while having no access to the Launch Deck - the only thing AI still writes
+    # here - so the number on the pricing page was unspendable. Free gets the templates, the
+    # ready-made boards, the Idea Bank and the weekly briefings, all of which cost nothing to serve.
+    ("free", dict(name="Free", price=0, seats=1, clients=0, watch=3, ai_credits=0, records=250, boards=3, features=set(),
                   blurb="Plan and organise your marketing, free to start")),
     ("trial", dict(name="Free trial", price=0, seats=5, clients=5, watch=25, ai_credits=40, records=2000, boards=999, features=ALL_FEATURES,
                    blurb=f"{TRIAL_DAYS} days of the Team plan")),
-    ("creator", dict(name="Spark", price=399, seats=1, clients=0, watch=5, ai_credits=20, records=800, boards=10, features={"ai", "import"},
+    # Spark is paid, so it gets the Launch Deck: it carried 20 credits and the "ai" feature while
+    # being locked out of the only feature that spends them. 20 credits is 5 decks a month, which
+    # costs about two rupees of API at Haiku prices. To make AI start at Starter instead, take
+    # "launch_deck" out here and set ai_credits to 0 - both numbers then tell the truth either way.
+    ("creator", dict(name="Spark", price=399, seats=1, clients=0, watch=5, ai_credits=20, records=800, boards=10, features={"launch_deck", "ai", "import"},
                      blurb="Creators, students & first-time marketers", rzp_env="RAZORPAY_PLAN_CREATOR")),
     ("starter", dict(name="Starter", price=999, seats=1, clients=0, watch=10, ai_credits=40, records=1500, boards=20, features={"launch_deck", "influencers", "analytics", "ai", "import"},
                      blurb="Solo marketers & freelancers", rzp_env="RAZORPAY_PLAN_STARTER")),
@@ -204,7 +265,7 @@ def plan_matrix():
     rows += [(label, ["✓" if f in PLANS[k]["features"] else "—" for k in PLAN_ORDER]) for f, label in FEATURE_LABELS]
     return rows
 AI_COST = {"calendar": 3, "gtm_plan": 2, "report": 2, "event_plan": 2, "blog": 2, "competitor": 2, "pulse_brief": 2, "research_market": 2, "research_competitor": 2, "research_trends": 2,
-           "problem_assessment": 2, "ask_debut": 1}
+           "problem_assessment": 2, "ask_debut": 1, "studio": 2, "deck": 4, "board": 4, "caption": 1}
 ROLES = ["owner", "admin", "lead", "manager", "creator", "viewer", "client"]
 # Who may assign / change / remove whom: an actor can only touch roles ranked strictly below their own (owner is never assignable).
 RANK = {"owner": 5, "admin": 4, "lead": 3, "manager": 2, "creator": 1, "viewer": 0, "client": -1}
@@ -213,7 +274,12 @@ TEAM_MANAGERS = ("owner", "admin", "lead")
 
 # ---- what each locked feature does, shown on the "unlock this" page
 FEATURE_PITCH = {
-    "ai": ("AI Studio", "Draft calendars, GTM plans, reports and posts in seconds."),
+    # Says what paying adds AND what the free plan already has, because the free plan has a lot:
+    # the ready-made campaign templates, the weekly industry briefings, the Idea Bank and the
+    # mood boards. What costs money is Debut writing a new one for your own brand.
+    "ai": ("AI Studio", "Have Debut write a GTM plan, ad copy, a landing page or a press release for "
+                        "your own brand. The ready-made templates, the weekly industry briefings and "
+                        "the Idea Bank stay free on every plan."),
     "influencers": ("Influencer discovery & outreach", "Find creators, track every outreach and reply, and never lose a lead to a buried DM."),
     "analytics": ("KPI tracking & analytics", "See what is working with KPIs, experiments and trends in one place."),
     "import": ("CSV import", "Bring your spreadsheets in with one upload instead of retyping."),

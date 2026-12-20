@@ -20,9 +20,10 @@ purpose: it covers posts that never went out through Debut, and it is the only s
 before an account is connected.
 """
 import datetime as dt
+import json
 
 import services as S
-from db import q
+from db import ex, ins, q
 
 ENOUGH = 4              # below this many measured posts, a comparison is not worth making
 DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
@@ -123,9 +124,10 @@ def suggestions(ws_id, days=90):
     out = []
     if not w["enough"]:
         left = ENOUGH - w["n"]
-        return [dict(text=f"Publish {left} more post{'s' if left != 1 else ''} through Debut and it can tell you "
-                          f"what works for this account instead of guessing.",
-                     why=f"Instagram has reported on {w['n']} so far.", kind="wait")]
+        return [dict(text=f"{left} more post{'s' if left != 1 else ''} with numbers against {'them' if left != 1 else 'it'} "
+                          f"and Debut can tell you what works for this account instead of guessing.",
+                     why=f"It has numbers for {w['n']} so far, whether Instagram reported them or you typed them in.",
+                     kind="wait")]
     fm = w["formats"]
     if len(fm) >= 2 and fm[0]["reach"] and fm[-1]["reach"] and fm[0]["reach"] >= fm[-1]["reach"] * 1.4:
         out.append(dict(text=f"Make more {fm[0]['name']}s.", kind="format",
@@ -204,3 +206,216 @@ def headline(ws_id):
     if s["reach"]:
         bits.append(f"{s['reach']:,} reach per post")
     return "From Instagram: " + ", ".join(bits) + "." if bits else ""
+
+
+# ---------------------------------------------------------------- the weekly review
+# The numbers were already coming in every morning, but silently: nothing was kept week by week,
+# nothing told the owner what had changed, and nothing acted on it. A measurement nobody reads is
+# just an API bill. Once a week the account is compared against the week before, the result is
+# written down so it can be opened later, and the suggestions that come out of it are what the
+# calendar and the studio reach for when they next propose something.
+def week_start(d=None):
+    d = d or S.today()
+    return (d - dt.timedelta(days=d.weekday())).isoformat()
+
+
+def _week_rows(ws_id, start, end):
+    return q("""SELECT s.*, c.format, c.title, c.publish_date FROM post_stats s
+                LEFT JOIN content_items c ON c.id = s.content_id
+                WHERE s.workspace_id=? AND c.publish_date >= ? AND c.publish_date < ?""",
+             (ws_id, start, end))
+
+
+def week_review(ws_id, start=None):
+    """Last week against the week before, in numbers this account actually reported."""
+    start = start or week_start(S.today() - dt.timedelta(days=7))
+    s = dt.date.fromisoformat(start)
+    this = _week_rows(ws_id, start, (s + dt.timedelta(days=7)).isoformat())
+    prev = _week_rows(ws_id, (s - dt.timedelta(days=7)).isoformat(), start)
+
+    def tot(rows, k):
+        return sum(int(r[k] or 0) for r in rows)
+
+    out = dict(start=start, posts=len(this), prev_posts=len(prev), enough=bool(this))
+    for k in ("reach", "likes", "saves", "shares", "comments"):
+        out[k] = tot(this, k)
+        out["prev_" + k] = tot(prev, k)
+    out["best"] = max(this, key=_score)["title"] if this else ""
+    out["change"] = (round((out["reach"] - out["prev_reach"]) / out["prev_reach"] * 100)
+                     if out["prev_reach"] else None)
+    out["advice"] = suggestions(ws_id)
+    return out
+
+
+def newest_week_with_posts(ws_id):
+    """The Monday of the most recent week this account published anything in.
+
+    The Monday job reviews last week, which is right when it runs on a Monday. Pressed by hand on a
+    Thursday, that rule hid the numbers the owner had just typed in for a post from this week, and
+    the page said nothing had been collected. This finds the week there is actually something to
+    review, which is what a person means when they press "Collect now".
+    """
+    row = q("""SELECT MAX(c.publish_date) d FROM post_stats s
+               JOIN content_items c ON c.id = s.content_id AND c.workspace_id = s.workspace_id
+               WHERE s.workspace_id=? AND c.publish_date != ''""", (ws_id,), one=True)
+    d = (row or {}).get("d") if isinstance(row, dict) else (row["d"] if row else None)
+    if not d:
+        return None
+    try:
+        return week_start(dt.date.fromisoformat(str(d)[:10]))
+    except ValueError:
+        return None
+
+
+def save_week_review(ws_id, start=None):
+    """Keep the week so it can be opened later. One row per workspace per week, never duplicated."""
+    r = week_review(ws_id, start)
+    if not r["posts"] and not r["prev_posts"]:
+        return None                      # nothing was published either week: nothing to review
+    have = q("SELECT id FROM week_reviews WHERE workspace_id=? AND week=?", (ws_id, r["start"]))
+    body = json.dumps(r)
+    if have:
+        ex("UPDATE week_reviews SET body=?, made_at=? WHERE id=?",
+           (body, S.now_ist().strftime("%Y-%m-%d %H:%M:%S"), have[0]["id"]))
+    else:
+        ins("week_reviews", dict(workspace_id=ws_id, week=r["start"], body=body,
+                                 made_at=S.now_ist().strftime("%Y-%m-%d %H:%M:%S")))
+    return r
+
+
+def latest_week(ws_id):
+    rows = q("SELECT * FROM week_reviews WHERE workspace_id=? ORDER BY week DESC LIMIT 1", (ws_id,))
+    if not rows:
+        return None
+    try:
+        out = json.loads(rows[0]["body"])
+    except ValueError:
+        return None
+    out["made_at"] = rows[0]["made_at"]
+    return out
+
+
+def recent_weeks(ws_id, limit=8):
+    out = []
+    for r in q("SELECT * FROM week_reviews WHERE workspace_id=? ORDER BY week DESC LIMIT ?", (ws_id, limit)):
+        try:
+            d = json.loads(r["body"])
+        except ValueError:
+            continue
+        d["made_at"] = r["made_at"]
+        out.append(d)
+    return out
+
+
+def steer(ws_id):
+    """What the numbers say the next posts should be, for the calendar and the studio to use.
+
+    Returns only what this account's own measurements support. No measurements, no steer: the
+    planner carries on with its ordinary mix rather than being pushed around by an average of four.
+    """
+    w = what_works(ws_id)
+    if not w["enough"]:
+        return {}
+    out = {}
+    if w["formats"] and w["formats"][0]["reach"]:
+        out["format"] = w["formats"][0]["name"]
+        out["format_why"] = (f"{w['formats'][0]['name']}s average {w['formats'][0]['reach']:,} reach "
+                             f"on this account ({w['formats'][0]['n']} posts).")
+    if w["weekdays"]:
+        out["weekday"] = w["weekdays"][0]["name"]
+        out["weekday_why"] = (f"{w['weekdays'][0]['name']}s average {w['weekdays'][0]['reach']:,} reach "
+                              f"({w['weekdays'][0]['n']} posts).")
+    return out
+
+
+# --------------------------------------------------------------- one home for how a post did
+# There were three ways to record how a single post performed, and they did not agree:
+# Instagram's daily fetch wrote post_stats, the studio's "mark it done" form wrote kpis, and the
+# analytics page's hand-entry form wrote post_stats again. So a person who typed reach into one
+# screen watched the chart on another screen stay flat, and the weekly review disagreed with
+# Wrapped. The split that makes sense is by what the number is ABOUT, not where it was typed:
+#
+#   post_stats  - how one post did. Instagram's figures and the owner's own, side by side.
+#   kpis        - how the business did: followers, orders, enquiries. Not attached to a post.
+#
+# Everything that answers "how are my posts doing" reads from here, so all of it moves together.
+
+POST_METRICS = ("reach", "views", "likes", "comments", "saves", "shares")
+
+
+def record_post(ws_id, content_id, values, platform="", source="typed"):
+    """Save how one post did. Replaces an earlier hand-entered figure for the same post and place.
+
+    `source` is only ever "typed" here; what Instagram reports comes in through social.py with the
+    real media id, and the two never overwrite each other.
+    """
+    vals = {}
+    for k in POST_METRICS:
+        try:
+            v = int(float(values.get(k) or 0))
+        except (TypeError, ValueError):
+            v = 0
+        vals[k] = max(0, min(v, 1000000000))
+    if not any(vals.values()):
+        return None
+    plat = (platform or "other").strip().lower()
+    if plat not in ("instagram", "facebook", "linkedin", "other"):
+        plat = "other"
+    mid = f"manual:{content_id}:{plat}"
+    stamp = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    old = q("SELECT id FROM post_stats WHERE workspace_id=? AND media_id=?", (ws_id, mid), one=True)
+    if old:
+        ex("UPDATE post_stats SET reach=?, likes=?, comments=?, saves=?, shares=?, views=?, fetched_at=? WHERE id=?",
+           (vals["reach"], vals["likes"], vals["comments"], vals["saves"], vals["shares"], vals["views"],
+            stamp, old["id"]))
+        return old["id"]
+    return ins("post_stats", dict(workspace_id=ws_id, content_id=content_id, platform=plat, media_id=mid,
+                                  permalink="", fetched_at=stamp, **vals))
+
+
+def post_series(ws_id, days=365):
+    """Per-day totals across all posts, for the charts: {metric: [{d, v}, ...]}.
+
+    Derived on read rather than copied into the Results Log. Copying is what let the two sets of
+    numbers drift apart in the first place; a sum has no opinion and cannot go stale.
+    """
+    since = (S.today() - dt.timedelta(days=days)).isoformat()
+    cols = ", ".join(f"COALESCE(SUM(s.{m}), 0) {m}" for m in POST_METRICS)
+    rows = q(f"""SELECT c.publish_date d, {cols}
+                 FROM post_stats s JOIN content_items c
+                   ON c.id = s.content_id AND c.workspace_id = s.workspace_id
+                 WHERE s.workspace_id=? AND c.publish_date >= ? AND c.publish_date != ''
+                 GROUP BY c.publish_date ORDER BY c.publish_date""", (ws_id, since))
+    out = {}
+    for r in rows:
+        for m in POST_METRICS:
+            v = int(r[m] or 0)
+            if v:
+                out.setdefault(m, []).append(dict(d=r["d"], v=v))
+    return out
+
+
+def post_totals(ws_id, since=None, until=None):
+    """What every post in a span added up to. The same figures the weekly review works from."""
+    since = since or (S.today() - dt.timedelta(days=7)).isoformat()
+    until = until or S.today().isoformat()
+    cols = ", ".join(f"COALESCE(SUM(s.{m}), 0) {m}" for m in POST_METRICS)
+    r = q(f"""SELECT {cols}, COUNT(DISTINCT s.content_id) posts
+              FROM post_stats s JOIN content_items c
+                ON c.id = s.content_id AND c.workspace_id = s.workspace_id
+              WHERE s.workspace_id=? AND c.publish_date BETWEEN ? AND ?""",
+          (ws_id, since, until), one=True) or {}
+    out = {m: int(r[m] or 0) for m in POST_METRICS} if r else {m: 0 for m in POST_METRICS}
+    out["posts"] = int((r or {}).get("posts") or 0)
+    return out
+
+
+def has_any_numbers(ws_id):
+    """Whether this account has measured anything at all, from either side of the app.
+
+    Screens used to ask only the Results Log, so a workspace with a season of post figures was
+    still being told it had not recorded a single number.
+    """
+    if q("SELECT 1 FROM kpis WHERE workspace_id=? LIMIT 1", (ws_id,), one=True):
+        return True
+    return bool(q("SELECT 1 FROM post_stats WHERE workspace_id=? LIMIT 1", (ws_id,), one=True))

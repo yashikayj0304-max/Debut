@@ -6,7 +6,6 @@ P = {
  "cal": '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
  "img": '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>',
  "check": '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
- "flame": '<path d="M12 2c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-6 1-9z"/>',
  "help": '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 1-1 1.7M12 17h.01"/>',
  "rocket": '<path d="M14 4c3-1 6-1 7-1 0 1 0 4-1 7l-7 7-5-5zM9 14l-4 1-2 6 6-2 1-4M10 8L6 9l-3 3 4 1"/>',
  "bulb": '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10c1 1 1 2 1 3h6c0-1 0-2 1-3a6 6 0 0 0-4-10z"/>',
@@ -55,27 +54,44 @@ P = {
  "plus": '<path d="M12 5v14M5 12h14"/>',
  "pin": '<path d="M12 17v5M8 3h8l-1 7 3 3H6l3-3z"/>',
  "box": '<path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"/>',
- "hand": '<path d="M8 12V5a1.500 1.500 0 0 1 3 0v6M11 11V3.500a1.500 1.500 0 0 1 3 0V11M14 11V5a1.500 1.500 0 0 1 3 0v8c0 5-3 8-6 8-3 0-4-2-6-5l-1-2a1.500 1.500 0 0 1 3-1z"/>',
- "smile": '<circle cx="12" cy="12" r="9"/><path d="M8 14c1 1.500 2.500 2.500 4 2.500s3-1 4-2.500M9 9.500h.01M15 9.500h.01"/>',
  "leaf": '<path d="M5 19C5 9 11 4 20 4c0 9-5 15-15 15zM5 19l8-8"/>',
  "star": '<path d="M12 3l2.700 5.600 6.100.8-4.500 4.200 1.100 6.100L12 16.800 6.600 19.700l1.100-6.100L3.200 9.400l6.100-.8z"/>',
+ "laptop": '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M2 20h20"/>',
+ "cap": '<path d="M2 9l10-4 10 4-10 4zM6 11v4c0 1.7 2.7 3 6 3s6-1.3 6-3v-4M21 10v5"/>',
+ "hanger": '<path d="M12 7a2.2 2.2 0 1 1 2.2 2.2c-1.2 0-2.2.3-2.2 1.3v.6M12 11.5 3.2 17a1.4 1.4 0 0 0 .8 2.6h16a1.4 1.4 0 0 0 .8-2.6L12 11.5z"/>',
+ "factory": '<path d="M3 21V10l6 3.5V10l6 3.5V7l6 3v11zM3 21h18M7.5 17h1M12 17h1M16.5 17h1"/>',
+ "shop": '<path d="M4 10v10h16V10M3 10l1.6-5h14.8L21 10a2.6 2.6 0 0 1-4.5 1.6A2.6 2.6 0 0 1 12 11.6a2.6 2.6 0 0 1-4.5 0A2.6 2.6 0 0 1 3 10zM10 20v-5h4v5"/>',
+ "bed": '<path d="M3 20V5M3 11.5h15a3 3 0 0 1 3 3V20M3 16.5h18"/><circle cx="7.3" cy="8.6" r="1.9"/>',
+ "keyboard": '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M18 14h.01M9.5 14h5"/>',
+ "cards": '<rect x="7" y="4" width="13" height="16" rx="2"/><path d="M4 7v12a2 2 0 0 0 2 2h9"/>',
+ "toolbox": '<rect x="2" y="8" width="20" height="12" rx="2"/><path d="M8 8V6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M2 13h20M10 11.5v3M14 11.5v3"/>',
+ "target": '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/>',
+ "gift": '<rect x="3" y="9" width="18" height="12" rx="2"/><path d="M2 9h20M12 9v12M12 9S9.5 4 7.5 4a2.5 2.5 0 0 0 0 5M12 9s2.5-5 4.5-5a2.5 2.5 0 0 1 0 5"/>',
+ "receipt": '<path d="M5 3h14v18l-2.3-1.6L14.4 21l-2.4-1.6L9.6 21l-2.3-1.6L5 21zM9 8h6M9 12h6"/>',
+ "news": '<rect x="3" y="5" width="14" height="15" rx="1.5"/><path d="M17 9h3a1 1 0 0 1 1 1v8a2 2 0 0 1-4 0zM6 8.5h8M6 12h8M6 15.5h5"/>',
+ "scope": '<circle cx="6.5" cy="15" r="3.5"/><circle cx="17.5" cy="15" r="3.5"/><path d="M10 15h4M5 11.5 7 4h3l-.5 7.5M19 11.5 17 4h-3l.5 7.5"/>',
+ "puzzle": '<path d="M10 3h4v2.2a1.8 1.8 0 1 0 3.6 0V3H21v4.4h-2.2a1.8 1.8 0 1 0 0 3.6H21V21h-6v-2.4a1.8 1.8 0 1 0-3.6 0V21H5v-6h2.4a1.8 1.8 0 1 0 0-3.6H5V5h5z"/>',
+ "bank": '<path d="M3 10h18L12 3zM5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18"/>',
+ "clip": '<path d="M20 11.5 11.5 20a5 5 0 0 1-7-7l8.5-8.5a3.5 3.5 0 0 1 5 5L9.5 18a2 2 0 0 1-3-3l8-8"/>',
+ "mic": '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/>',
  "key": '<circle cx="8" cy="14" r="4"/><path d="M11 11l9-9M16 6l3 3"/>',
  "unlock": '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7-2.500"/>',
- "moon": '<path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/>',
- "sun": '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.500 1.500M17.500 17.500L19 19M19 5l-1.500 1.500M6.500 17.500L5 19"/>',
- "vol": '<path d="M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6M18.500 6.500a8 8 0 0 1 0 11"/>',
- "mute": '<path d="M4 9v6h4l5 4V5L8 9zM17 9l5 6M22 9l-5 6"/>',
 }
+# Chrome becomes an icon; expression stays an emoji. A line drawing of a flame at 15px is a grey
+# teardrop, and it was standing in for the streak counter — the one number on the home page meant to
+# feel like a win. The same goes for a wave hello, a clap and a heart: these carry feeling, not
+# meaning, and there is nothing to make consistent about them. 👋 🔥 ❤ 👏 🙌 🎉 are left alone.
 EMO = {
- "📅": "cal", "🖼": "img", "✅": "check", "🔥": "flame", "❓": "help", "🚀": "rocket", "💡": "bulb", "📈": "chart", "🤖": "bot",
+ "📅": "cal", "🖼": "img", "✅": "check", "❓": "help", "🚀": "rocket", "💡": "bulb", "📈": "chart", "🤖": "bot",
  "💬": "chat", "🔗": "link", "🎨": "palette", "🏠": "home", "🤳": "camera", "📡": "radar", "🔌": "plug", "🔎": "search", "🎪": "event",
  "🧭": "compass", "🏷": "tag", "📝": "note", "✍": "note", "✎": "note", "🧲": "magnet", "📣": "mega", "🔐": "lock", "🔒": "lock", "🔄": "refresh",
  "📖": "book", "📘": "book", "⚙": "gear", "🛠": "gear", "📑": "doc", "📋": "doc", "📱": "phone", "👥": "users", "👤": "users", "🔔": "bell",
  "💳": "card", "⚡": "bolt", "🏢": "building", "👑": "crown", "🕘": "clock", "✉": "mail", "👁": "eye", "🩺": "heart", "✨": "sparkle", "⚠": "warn",
  "📤": "upload", "⬆": "upload", "📲": "download", "⬇": "download", "📥": "download", "📁": "folder", "🗂": "folder", "🗑": "trash", "🛍": "bag", "💰": "coin", "💸": "coin",
- "🏆": "trophy", "🌐": "globe", "➕": "plus", "📌": "pin", "📦": "box", "✋": "hand", "🫠": "smile", "🌱": "leaf", "🌟": "star", "⭐": "star", "🔑": "key", "🔓": "unlock",
- "📊": "chart", "🚨": "warn", "🤝": "users", "🗓": "cal", "📧": "mail", "📬": "mail", "✏": "note", "🖨": "doc", "📜": "doc", "❤": "heart", "👀": "eye", "👏": "heart", "🙌": "heart", "👋": "hand",
+ "🏆": "trophy", "🌐": "globe", "➕": "plus", "📌": "pin", "📦": "box", "🌱": "leaf", "🌟": "star", "⭐": "star", "🔑": "key", "🔓": "unlock",
+ "📊": "chart", "🚨": "warn", "🤝": "users", "🗓": "cal", "📧": "mail", "📬": "mail", "✏": "note", "🖨": "doc", "📜": "doc", "👀": "eye",
  "🧹": "refresh", "🎬": "camera", "🔭": "search", "📚": "book", "📗": "book", "🗺": "compass",
+ "\u2328": "keyboard", "\U0001F3A0": "cards", "\U0001F4BB": "laptop", "\U0001F393": "cap", "\U0001F457": "hanger", "\U0001F3ED": "factory", "\U0001F3EC": "shop", "\U0001F3EA": "shop", "\U0001F3E8": "bed", "\U0001F9C3": "box", "\U0001F9F0": "toolbox", "\U0001F3AF": "target", "\U0001F381": "gift", "\U0001F9FE": "receipt", "\U0001F4F0": "news", "\U0001F575": "scope", "\U0001F9E9": "puzzle", "\U0001F3DB": "bank", "\U0001F4CE": "clip", "\U0001F399": "mic", "\u23F0": "clock", "\u23F3": "clock", "\U0001FA9D": "link", "\U0001F3AC": "camera",
 }
 NAME = {"cal": "Calendar", "img": "Image", "check": "Done", "help": "Help", "search": "Search", "bell": "Notifications", "gear": "Settings", "trash": "Delete", "plus": "Add", "download": "Download", "upload": "Upload", "lock": "Locked", "link": "Link", "note": "Edit", "chat": "Chat", "star": "Star", "home": "Home", "heart": "Like", "warn": "Warning", "bot": "AI", "doc": "Document", "eye": "View", "refresh": "Refresh", "mail": "Email"}
 _VS = "\ufe0f"
@@ -113,3 +129,24 @@ def swap(html):
         alone = not _RX.sub("", p).strip()
         parts[i] = _RX.sub(lambda m: ('<i class="ic ic-%s" role="img" aria-label="%s"></i>' % (EMO[m.group(1)], NAME.get(EMO[m.group(1)], EMO[m.group(1)])) if alone else '<i class="ic ic-%s" aria-hidden="true"></i>' % EMO[m.group(1)]), p)
     return "".join(parts)
+
+
+def _sync_css(path="static/pop.css"):
+    """Write css() back into the stylesheet, replacing the block already there.
+
+    The icon rules are served from pop.css rather than generated per request, so the two can drift.
+    Run `python icons.py` after adding, renaming or removing an icon; it rewrites the block in
+    place and leaves the rest of the file alone.
+    """
+    lines = open(path, encoding="utf-8").read().split("\n")
+    s = next(i for i, l in enumerate(lines) if l.startswith(".ic{"))
+    e = s
+    while e + 1 < len(lines) and lines[e + 1].startswith(".ic-"):
+        e += 1
+    open(path, "w", encoding="utf-8").write("\n".join(lines[:s] + css().split("\n") + lines[e + 1:]))
+    return e - s + 1, len(P) + 1
+
+
+if __name__ == "__main__":
+    was, now = _sync_css()
+    print("icon rules in pop.css: %d -> %d" % (was, now))

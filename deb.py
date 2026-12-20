@@ -48,8 +48,12 @@ def week_stats(days):
     tasks = q("SELECT COUNT(*) c FROM tasks WHERE workspace_id=? AND status='Done' AND due_date>=? AND due_date<=?", (w, a, today.isoformat()), one=True)["c"]
     best = q("SELECT channel, COUNT(*) c FROM content_items WHERE workspace_id=? AND status='Published' AND publish_date>=? GROUP BY channel ORDER BY c DESC LIMIT 1", (w, a), one=True)
     active = {str(r["created_at"])[:10] for r in q("SELECT created_at FROM audit_log WHERE workspace_id=? AND user_id=? AND created_at>=?", (w, g.user["id"], a))}
-    reach = q("SELECT COALESCE(SUM(CAST(value AS REAL)),0) s FROM kpis WHERE workspace_id=? AND metric='Reach' AND period>=?", (w, a), one=True)["s"]
-    return dict(posted=posted, planned=planned, tasks=tasks, best=(best["channel"] if best and best["channel"] else ""), active=len(active), reach=int(reach or 0))
+    # The reach of the posts in this span, from the one place post figures live, so this agrees
+    # with the weekly review and the analytics page instead of quietly reading a different table.
+    import insights as _ins
+    tot = _ins.post_totals(w, a, today.isoformat())
+    return dict(posted=posted, planned=planned, tasks=tasks, best=(best["channel"] if best and best["channel"] else ""),
+                active=len(active), reach=int(tot["reach"] or tot["views"] or 0))
 
 
 @bp.route("/wrapped")
@@ -158,7 +162,7 @@ def quick():
     if k == "sync":
         from itsdangerous import URLSafeSerializer
         import secrets
-        key_ = g.ws["ics_key"] or secrets.token_hex(6)
+        key_ = g.ws["ics_key"] or secrets.token_hex(16)
         if not g.ws["ics_key"]:
             ex("UPDATE workspaces SET ics_key=? WHERE id=?", (key_, W()))
         feed = S.app_url() + url_for("ics_feed", token=URLSafeSerializer(C.SECRET_KEY, salt="ics").dumps([W(), key_]))

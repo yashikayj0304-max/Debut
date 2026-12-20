@@ -56,7 +56,13 @@ def _template_caption(item, ws):
 def _ai_caption(item, ws):
     """Claude writes it when a key is set. Returns "" on any problem - a caption is never worth
     failing a post over, and the template below is always there."""
-    if not C.ANTHROPIC_API_KEY:
+    # This used to check only for a key. It is reached from the scheduled publisher, so a workspace
+    # on any plan - Free included, which carries no AI credits at all - got a Claude-written caption
+    # for every post it scheduled, charged to the server's account, never counted against anyone's
+    # monthly credits and not stoppable with AI_FEATURES. An unmetered call on a timer is the worst
+    # kind: it repeats whether or not anybody is watching. It now passes the same checks as every
+    # other AI call, and is recorded when it runs.
+    if not S.ai_allowed_for(ws, "caption", C.AI_COST.get("caption", 1)):
         return ""
     try:
         import industries as IND
@@ -74,7 +80,10 @@ def _ai_caption(item, ws):
                   "first 120 characters. End with one clear ask. Do not invent prices, discounts "
                   "or dates. Keep it under 90 words.")
         text, _ = V.claude_call(SYSTEM, prompt, 500)
-        return (text or "").strip().strip('"')[:900]
+        out = (text or "").strip().strip('"')[:900]
+        if out:
+            S.ai_record(ws["id"], "caption", C.AI_COST.get("caption", 1))
+        return out
     except Exception:
         log.exception("auto caption failed; using the template instead")
         return ""

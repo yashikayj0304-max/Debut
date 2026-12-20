@@ -321,7 +321,21 @@ def publishing():
     rows = accounts(ws["id"])
     upcoming = q("""SELECT p.*, c.title FROM publish_jobs p LEFT JOIN content_items c ON c.id = p.content_id
                     WHERE p.workspace_id=? ORDER BY p.id DESC LIMIT 25""", (ws["id"],))
+    # Planned pieces with a date that nothing is lined up to send. Without this, the only way to
+    # notice one was to open every item in the calendar and look at its publishing card, so posts
+    # were planned here and then posted by hand somewhere else.
+    waiting = q("""SELECT c.id, c.title, c.channel, c.publish_date, c.copy, c.asset_url, c.thumb
+                   FROM content_items c
+                   WHERE c.workspace_id=? AND c.status IN ('Planned','Approved','Ready')
+                     AND c.publish_date != ''
+                     AND NOT EXISTS (SELECT 1 FROM publish_jobs j WHERE j.content_id = c.id
+                                     AND j.workspace_id = c.workspace_id
+                                     AND j.status IN ('queued','sent','helper'))
+                   ORDER BY c.publish_date LIMIT 12""", (ws["id"],))
+    when, why = best_time(ws)
+    where = [(r["platform"], PLATFORMS.get(r["platform"], r["platform"])) for r in rows] or [("instagram", "Instagram")]
     return render_template("publishing.html", accounts=rows, jobs=upcoming, configured=configured(),
+                           waiting=waiting, best_when=when, best_why=why, where=where,
                            top=top_posts(ws["id"]),
                            public=not any(x in S.app_url() for x in ("127.0.0.1", "localhost")),
                            app_url=S.app_url(), labels=PLATFORMS)

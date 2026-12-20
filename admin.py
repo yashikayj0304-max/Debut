@@ -4,6 +4,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 import config as C
 import services as S
 import industries as IND
+import festivals as FEST
 from db import q, ex
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
@@ -49,7 +50,13 @@ def launch_metrics():
                 active_7=one("SELECT COUNT(DISTINCT workspace_id) c FROM audit_log WHERE created_at>=? AND action IN ('create','update','delete','import','comment','api_create')", (d7,)),
                 ai_today=one("SELECT COALESCE(SUM(credits),0) c FROM ai_usage WHERE created_at>=?", (t.isoformat(),)), ai_30=one("SELECT COALESCE(SUM(credits),0) c FROM ai_usage WHERE created_at>=?", (d30,)),
                 subs_30=one("SELECT COUNT(*) c FROM audit_log WHERE action='subscribed' AND created_at>=?", (d30,)),
-                open_feedback=one("SELECT COUNT(*) c FROM feedback WHERE resolved=0"), signups=sorted(signups.items()), ending=ending)
+                open_feedback=one("SELECT COUNT(*) c FROM feedback WHERE resolved=0"), signups=sorted(signups.items()), ending=ending,
+                # The festival dates are written out year by year because lunar dates cannot be
+                # derived from a month and a day. When the file runs out, new accounts would
+                # quietly open with no Diwali in them - the kind of fault nobody notices until a
+                # customer does, in October. So it is said here, early and plainly.
+                festivals_last_year=FEST.LAST_YEAR, festivals_missing=FEST.missing_years(t.isoformat()),
+                festivals_left=len(FEST.between(t.isoformat(), f"{FEST.LAST_YEAR}-12-31")))
 
 
 @bp.route("/feedback")

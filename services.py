@@ -6,6 +6,7 @@ import requests
 from flask import g, request, abort
 import config as C
 import db as D
+import festivals as FEST
 from db import q, ex, ins
 from modules import MODULES, CHECKLIST, KEY_DATES, OUTREACH, SEED_TABLES
 import industries as IND
@@ -74,6 +75,35 @@ def month_key():
 def credits_used(wid):
     r = q("SELECT COALESCE(SUM(credits),0) c FROM ai_usage WHERE workspace_id=? AND month=?", (wid, month_key()), one=True)
     return int(r["c"] or 0)
+
+
+def ai_allowed_for(ws, feature, cost):
+    """May this workspace spend `cost` credits on `feature` right now? No request context needed.
+
+    `ai_guard` in views.py is the gate for anything a person clicks, but it reads g.user and g.plan,
+    so it cannot be used by the scheduled publisher, which runs with no request at all. That is
+    exactly where an ungated call is worst: nobody is watching, it repeats on a timer, and the bill
+    arrives later. This is the same five checks against an explicit workspace row.
+    """
+    if not C.ai_live(feature):
+        return False
+    # Two different namespaces: `feature` is a key in C.AI_FEATURES (which call sites the server
+    # allows at all), while a plan grants the blanket "ai" entitlement plus a credit allowance.
+    p = plan_of(ws)
+    if "ai" not in p["features"] or p["ai_credits"] <= 0:
+        return False
+    if C.AI_DAILY_CAP:
+        spent_today = q("SELECT COALESCE(SUM(credits),0) c FROM ai_usage WHERE created_at>=?",
+                        (dt.datetime.now(dt.timezone.utc).date().isoformat(),), one=True)["c"]
+        if spent_today + cost > C.AI_DAILY_CAP:
+            audit("ai_daily_cap_hit")
+            return False
+    return credits_used(ws["id"]) + cost <= p["ai_credits"]
+
+
+def ai_record(wid, task, cost, user_id=None):
+    """Write the spend down. A call that is checked but never recorded is an uncapped call."""
+    ins("ai_usage", dict(workspace_id=wid, user_id=user_id, task=task, credits=cost, month=month_key()))
 
 
 def record_count(wid):
@@ -236,6 +266,28 @@ def store_file(wid, ext, data):
 
 
 
+def read_media(content):
+    """The bytes of one of our own stored files, and the workspace it belongs to.
+
+    Both the JPEG conversion and the colour picker need the file itself rather than its URL, and
+    each had grown its own copy of this three-way walk over s3: / /media/ / somebody else's URL.
+    Returns (None, None) for anything we did not store, which is the caller's signal to give up
+    rather than to reach out to another site.
+    """
+    content = content or ""
+    try:
+        if content.startswith("s3:"):
+            key = content[3:]
+            return s3().get_object(Bucket=C.S3_BUCKET, Key=key)["Body"].read(), key.split("/", 1)[0]
+        if content.startswith("/media/"):
+            _, _, wid, name = content.split("/", 3)
+            with open(os.path.join(C.UPLOAD_DIR, wid, os.path.basename(name)), "rb") as f:
+                return f.read(), wid
+    except Exception:
+        log.exception("could not read stored file")
+    return None, None
+
+
 def as_jpeg(content):
     """Instagram accepts JPEG and nothing else - a PNG design is refused with a download error that
     tells the person nothing. Convert our own stored file once and keep the JPEG beside it."""
@@ -245,15 +297,8 @@ def as_jpeg(content):
     try:
         from PIL import Image
         import io as _io
-        if content.startswith("s3:"):
-            key = content[3:]
-            raw = s3().get_object(Bucket=C.S3_BUCKET, Key=key)["Body"].read()
-            wid = key.split("/", 1)[0]
-        elif content.startswith("/media/"):
-            _, _, wid, name = content.split("/", 3)
-            with open(os.path.join(C.UPLOAD_DIR, wid, os.path.basename(name)), "rb") as f:
-                raw = f.read()
-        else:
+        raw, wid = read_media(content)
+        if raw is None:
             return content                       # someone else's URL: we cannot rewrite it
         im = Image.open(_io.BytesIO(raw))
         if im.mode in ("RGBA", "LA", "P"):       # a transparent background becomes white, not black
@@ -395,6 +440,13 @@ def apply_industry(wid, industry, personas=False, full=True):
                 ins("key_dates", dict(workspace_id=wid, name=name, date=f"{yy}-{md}", kind=kind))
                 have.append((date_name_key(name), f"{yy}-{md}"))
                 n["dates"] += 1
+    # An industry kit gets the moving festivals too - see seed_workspace for why these cannot live
+    # in a month-and-day list. date_seen keeps a kit that already names Diwali from doubling it.
+    for name, ds, kind in FEST.between(today().isoformat(), horizon):
+        if not date_seen(have, name, ds):
+            ins("key_dates", dict(workspace_id=wid, name=name, date=ds, kind=kind, notes=FEST.note_for(name, ds)))
+            have.append((date_name_key(name), ds))
+            n["dates"] += 1
     if personas:
         have = {r["name"] for r in q("SELECT name FROM personas WHERE workspace_id=?", (wid,))}
         for p in ind["personas"]:
@@ -454,6 +506,16 @@ def seed_workspace(wid, industry="general", kit=False):
             ds = f"{yy}-{md}"
             if today().isoformat() <= ds <= horizon:      # upcoming only: a new account should not open on a year of past dates
                 ins("key_dates", dict(workspace_id=wid, name=name, date=ds, kind=kind))
+    # The moving festivals, with their real dates. KEY_DATES above can only hold a month and a day,
+    # which is why Diwali was never in it: it is 29 October in 2027 and 17 October in 2028. Without
+    # these a calendar built for Indian businesses opened with the biggest selling season missing.
+    # date_seen, not an exact name match: KEY_DATES calls it "Independence Day (India)" and the
+    # festival list calls it "Independence Day", so an exact match seeded 15 August twice.
+    seen = [(date_name_key(r["name"]), r["date"]) for r in q("SELECT name, date FROM key_dates WHERE workspace_id=?", (wid,))]
+    for name, ds, kind in FEST.between(today().isoformat(), horizon):
+        if not date_seen(seen, name, ds):
+            ins("key_dates", dict(workspace_id=wid, name=name, date=ds, kind=kind, notes=FEST.note_for(name, ds)))
+            seen.append((date_name_key(name), ds))
     for n, ch, au, su, bo in OUTREACH:
         ins("outreach_templates", dict(workspace_id=wid, name=n, channel=ch, audience=au, subject=su, body=bo))
     for sv, un in [("Blog article (SEO)", "per word"), ("Website copy", "per project"), ("Social media pack (12 posts)", "per month"), ("Video script", "per piece"),
@@ -466,7 +528,7 @@ def seed_workspace(wid, industry="general", kit=False):
 
 def create_workspace(user_id, name, industry="general", kit=False):
     industry = industry if industry in IND.INDUSTRIES else "general"
-    wid = ins("workspaces", dict(name=name[:80], slug=make_slug(name), plan="trial", plan_status="trialing", industry=industry, ics_key=secrets.token_hex(6), hook_key=secrets.token_hex(12),
+    wid = ins("workspaces", dict(name=name[:80], slug=make_slug(name), plan="trial", plan_status="trialing", industry=industry, ics_key=secrets.token_hex(16), hook_key=secrets.token_hex(12),
                                  trial_ends=(today() + dt.timedelta(days=C.TRIAL_DAYS)).isoformat(), owner_id=user_id, founding=1 if C.FOUNDING_OPEN else 0))
     ins("memberships", dict(workspace_id=wid, user_id=user_id, role="owner"))
     seed_workspace(wid, industry, kit)
@@ -506,6 +568,25 @@ def seed_suggested_posts(wid, industry, n=6, channels=None, avoid=(), begin=None
         usable = usable + [(k, t.replace("{brand}", brand), c, f) for k, t, c, f in EVERGREEN]
     seen, made = {a.lower() for a in avoid}, 0
     step = max(1, len(usable) // max(1, n))
+    # What this account's own measured posts say to do more of. Empty until Instagram has reported
+    # on enough of them, and then it only nudges: the format it knows reaches further, and the day
+    # it knows does better. Every nudged item says in its note which number put it there, so the
+    # person can disagree with the evidence rather than with Debut.
+    steer = {}
+    try:
+        import insights as _ins
+        steer = _ins.steer(wid) or {}
+    except Exception:
+        steer = {}
+    WDAY = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+    if steer.get("weekday") in WDAY:
+        want = WDAY.index(steer["weekday"])
+        moved = []
+        for off in offsets:
+            d = start + dt.timedelta(days=off)
+            shift = (want - d.weekday()) % 7
+            moved.append(off + shift if 1 <= off + shift <= 14 else off)
+        offsets = sorted(set(moved)) or offsets
     for i, off in enumerate(offsets):
         pick = usable[(i * step) % len(usable)]
         j = 0
@@ -518,8 +599,13 @@ def seed_suggested_posts(wid, industry, n=6, channels=None, avoid=(), begin=None
         ch, fmt = pick[2], pick[3]
         if channels and ch not in channels:
             ch, fmt = channels[i % len(channels)], {"Email": "Newsletter", "LinkedIn": "Post", "YouTube": "Video", "WhatsApp": "Post", "Facebook": "Post"}.get(channels[i % len(channels)], fmt)
+        why = ""
+        if steer.get("format") and ch == "Instagram" and fmt != steer["format"]:
+            fmt, why = steer["format"], " " + steer.get("format_why", "")
+        if steer.get("weekday_why") and (start + dt.timedelta(days=off)).strftime("%A") == steer.get("weekday"):
+            why += " " + steer["weekday_why"]
         ins("content_items", dict(workspace_id=wid, title=pick[1][:120], channel=ch, format=fmt, status="Idea", publish_date=(start + dt.timedelta(days=off)).isoformat(),
-                                  notes=f"Suggested by Debut ({pick[0]}). Edit it, move it, or delete it."))
+                                  notes=f"Suggested by Debut ({pick[0]}).{why} Edit it, move it, or delete it."))
         made += 1
     return made
 
@@ -684,7 +770,28 @@ def run_due_jobs():
             log.exception("insights refresh failed")
     if now.hour >= 20 and claim_job("evening", day):
         out["evening"] = evening_push()
+    # Monday morning: last week against the week before, written down for every workspace that
+    # collects. The numbers were already arriving daily; this is what makes them add up to
+    # something the owner can act on, and what the planner reads before proposing the next posts.
+    if now.weekday() == 0 and now.hour >= 9 and claim_job("weekly", day):
+        try:
+            out["weekly"] = weekly_reviews()
+        except Exception:
+            log.exception("weekly review failed")
     return out
+
+
+def weekly_reviews():
+    """Write each collecting workspace's weekly review. Skipped where the owner switched it off."""
+    import insights as _ins
+    made = 0
+    for r in q("""SELECT DISTINCT s.workspace_id, w.auto_insights FROM social_accounts s
+                  JOIN workspaces w ON w.id = s.workspace_id WHERE s.platform='instagram'"""):
+        if not (r["auto_insights"] if "auto_insights" in r.keys() else 1):
+            continue
+        if _ins.save_week_review(r["workspace_id"]):
+            made += 1
+    return made
 
 
 _SCHED = {"on": False}
@@ -997,6 +1104,87 @@ def app_url():
         except Exception:
             pass
     return base
+
+
+PALETTE_ROLES = ("Base", "Accent", "Highlight", "Soft tint", "Ink")
+
+
+def photo_palette(raw, want=5):
+    """The colours that are actually in a photograph, as hex codes with a role each.
+
+    A mood board starts with a picture far more often than with a hex code: somebody shoots the
+    product on their own table, or saves a reference, and then has to eyedrop it in another app and
+    type the codes back in. This reads them straight off the picture.
+
+    Pillow's own quantize answers the wrong question on its own. It returns the most *common*
+    colours, so a photo shot against a beige wall comes back as five beiges - true, and useless as a
+    palette. So the frequent colours are the candidates, and the pick is weighted: a colour has to
+    earn its place by being both present and distinct from the ones already taken, and saturation
+    counts for something, or the one colour the picture is actually about (the saffron on the
+    sweets, half a percent of the pixels) loses to the tablecloth.
+
+    Returns a list of (hex, role) worst case empty - never raises, because a palette is a nicety
+    and the picture it came from is already on the board.
+    """
+    try:
+        from PIL import Image
+        import io as _io
+        im = Image.open(_io.BytesIO(raw))
+        if im.mode in ("RGBA", "LA", "P"):       # transparency reads as black and invents an ink
+            bg = Image.new("RGB", im.size, (255, 255, 255))
+            im = im.convert("RGBA")
+            bg.paste(im, mask=im.split()[-1])
+            im = bg
+        else:
+            im = im.convert("RGB")
+        im.thumbnail((180, 180))
+        q = im.quantize(colors=24, method=Image.Quantize.MEDIANCUT)
+        pal = q.getpalette() or []
+        counts = sorted(q.getcolors() or [], reverse=True)
+        total = sum(n for n, _ in counts) or 1
+        cand = []
+        for n, idx in counts:
+            r, g, b = pal[idx * 3:idx * 3 + 3]
+            mx, mn = max(r, g, b), min(r, g, b)
+            sat = (mx - mn) / 255.0
+            cand.append((r, g, b, n / total, sat))
+        picked = []
+        for _ in range(min(want, len(cand))):
+            best, best_score = None, -1
+            for c in cand:
+                r, g, b, share, sat = c
+                if any(abs(r - p[0]) + abs(g - p[1]) + abs(b - p[2]) < 90 for p in picked):
+                    continue                     # too close to one already taken to read as another colour
+                score = share + sat * 0.35
+                if score > best_score:
+                    best, best_score = c, score
+            if best is None:
+                break
+            picked.append(best)
+        if not picked:
+            return []
+        # Roles, so the swatches land on the board the way the ready-made boards label theirs:
+        # darkest is the ink, lightest the soft tint, the most colourful of the rest the accent.
+        def lum(c):
+            return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
+        by_light = sorted(picked, key=lum)
+        order, left = {}, list(picked)
+        if len(left) >= 2:
+            order[id(by_light[0])] = "Ink"
+            order[id(by_light[-1])] = "Soft tint"
+            left = [c for c in left if id(c) not in order]
+        if left:
+            punch = max(left, key=lambda c: c[4])
+            order[id(punch)] = "Accent"
+            left = [c for c in left if id(c) not in order]
+        spare = ["Base", "Highlight"]
+        for c in left:
+            order[id(c)] = spare.pop(0) if spare else "Colour"
+        return [("#%02X%02X%02X" % (c[0], c[1], c[2]), order.get(id(c), "Colour"))
+                for c in sorted(picked, key=lambda c: -lum(c))]
+    except Exception:
+        log.exception("could not read colours from a picture")
+        return []
 
 
 def hex_shades(hexcolor, secondary=None):

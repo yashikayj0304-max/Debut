@@ -305,7 +305,7 @@ def ensure_demo(variant="chai"):
     ws = q("SELECT * FROM workspaces WHERE slug=?", (v["slug"],), one=True)
     today = S.today().isoformat()
     if not ws:
-        wid = ins("workspaces", dict(name=v["name"], slug=v["slug"], plan="team", plan_status="active", industry=v["industry"], owner_id=owner, ics_key=secrets.token_hex(6), hook_key=secrets.token_hex(12), period_end=today,
+        wid = ins("workspaces", dict(name=v["name"], slug=v["slug"], plan="team", plan_status="active", industry=v["industry"], owner_id=owner, ics_key=secrets.token_hex(16), hook_key=secrets.token_hex(12), period_end=today,
                                        review_url="https://g.page/r/demo-review-link/review"))
         ins("memberships", dict(workspace_id=wid, user_id=owner, role="owner"))
         ins("memberships", dict(workspace_id=wid, user_id=viewer, role="viewer"))
@@ -313,6 +313,12 @@ def ensure_demo(variant="chai"):
         seed(wid, viewer)
     else:
         wid = ws["id"]
+        # The sample brand is created once and refreshed daily, but the refresh only ever replaced
+        # its content. A workspace made back when this variant was filed under FMCG kept that
+        # label for good, so a chai gifting brand went on calling itself FMCG / CPG on every
+        # screen. The identity is part of the sample, so it is corrected here too.
+        if (ws["industry"] or "") != v["industry"] or (ws["name"] or "") != v["name"]:
+            ex("UPDATE workspaces SET industry=?, name=? WHERE id=?", (v["industry"], v["name"], wid))
         if (ws["period_end"] or "") != today:
             S.wipe_workspace_data(wid, keep_members=True)
             S.seed_workspace(wid, v["industry"], False)

@@ -84,11 +84,17 @@ B = [
 
 
 def svg(label, c1, c2, emoji):
+    """The gradient stand-in a picture card shows until somebody drops their own photo on it.
+
+    Everything that has to be read sits on the centre line. These cards are drawn with object-fit:
+    cover at whatever shape the card happens to be, so the edges of this picture are cropped away -
+    left-aligned text lost its first letter the moment a card was squarer than 4:3.
+    """
     s = (f'<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">'
          f'<stop offset="0" stop-color="{c1}"/><stop offset="1" stop-color="{c2}"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/>'
          f'<circle cx="400" cy="70" r="90" fill="#fff" opacity=".12"/><circle cx="60" cy="330" r="110" fill="#000" opacity=".1"/>'
-         f'<text x="40" y="190" font-size="64">{emoji}</text>'
-         f'<text x="40" y="250" font-family="Arial, sans-serif" font-size="26" font-weight="700" fill="#fff">{label}</text></svg>')
+         f'<text x="240" y="190" font-size="64" text-anchor="middle">{emoji}</text>'
+         f'<text x="240" y="252" font-family="Arial, sans-serif" font-size="26" font-weight="700" fill="#fff" text-anchor="middle">{label}</text></svg>')
     return "data:image/svg+xml;base64," + base64.b64encode(s.encode()).decode()
 
 

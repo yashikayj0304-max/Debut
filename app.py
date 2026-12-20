@@ -36,7 +36,20 @@ CLIENT_OK = {"push_key", "push_subscribe", "push_unsubscribe", "push_test", "das
              "ws.account", "ws.account_profile", "ws.account_password", "ws.account_verify", "ws.twofa", "ws.twofa_enable", "ws.twofa_disable", "ws.onboarded"}
 CREATOR_OK = {"deb.wrapped", "deb.quick", "deb.set_tone", "tm.approvals", "tm.idea_submit", "tm.chat", "tm.thread", "tm.send", "tm.send_channel", "tm.channel", "tm.new_channel", "tm.react", "tm.pin", "tm.delete_msg", "tm.share", "tm.cancel", "tm.access_request", "ideas_schedule", "dashboard", "m_list", "m_new", "m_edit", "m_save", "kanban", "m_status", "calendar_view", "search", "moodboards", "board_view", "media", "ideas",
               "auth.logout", "auth.switch_ws", "ws.account", "ws.account_profile", "ws.account_password", "ws.account_verify",
-              "ws.twofa", "ws.twofa_enable", "ws.twofa_disable", "ws.account_digest", "comment_add", "comment_delete", "presence", "push_key", "push_subscribe", "push_unsubscribe", "push_test", "kudos", "kudos_send", "react", "presence", "push_key", "push_subscribe", "push_unsubscribe", "notifications", "notifications_read", "notification_open", "feedback", "help_centre", "ws.onboarded", "board_new", "board_add", "board_photos", "board_photo_add", "board_item_delete", "board_delete", "board_item_place", "board_item_edit", "board_item_replace_image", "board_arrange", "board_sample"}
+              "ws.twofa", "ws.twofa_enable", "ws.twofa_disable", "ws.account_digest", "comment_add", "comment_delete", "presence", "push_key", "push_subscribe", "push_unsubscribe", "push_test", "kudos", "kudos_send", "react", "presence", "push_key", "push_subscribe", "push_unsubscribe", "notifications", "notifications_read", "notification_open", "feedback", "help_centre", "ws.onboarded", "board_new", "board_add", "board_photos", "board_photo_add", "board_item_delete", "board_delete", "board_item_place", "board_item_edit", "board_item_replace_image", "board_arrange", "board_sample",
+              # The rest of the mood board, which a creator could open but not actually use. A
+              # freelancer could add a card and drag it, and then: Ctrl+V did nothing, picking
+              # several and lining them up failed silently, undo could not bring a delete back,
+              # typing in a table cell was refused, a sticky would not take a colour, and the whole
+              # library of ready-made boards 403'd. The canvas asks for these over fetch, so every
+              # one of them failed without a word on screen. Left out on purpose: board_generate
+              # (spends the workspace's AI credits), board_save_colours (writes to the Brand Kit,
+              # which a creator does not have) and board_share (publishing a link outside).
+              "board_paste_image", "board_clone_items", "board_place_many", "board_remove_items",
+              "board_restore_items", "board_forget_files", "board_note_tint", "board_cell",
+              "board_grid", "board_todo_toggle", "board_connect", "board_conn_delete",
+              "board_duplicate", "board_rename", "board_from_template", "board_request",
+              "board_item_colours", "board_png", "board_xlsx", "board_table_xlsx", "board_table_csv"}
 FEATURE_EP = {"content_ops": "content_ops", "order_match": "content_ops", "order_assign": "content_ops", "discover": "influencers", "outreach": "influencers",
               "influencer_contacted": "influencers", "event_checklist": "promo_events", "team_hub": "group", "analytics": "analytics", "analytics_import": "analytics", "ai_studio": "ai", "api_ai": "ai"}
 
@@ -114,6 +127,12 @@ def create_app(config=None, init=True, database_url=None):
     views.register(app)
 
     @app.context_processor
+    def _ai_features():
+        """Which AI features are live, for any template that would otherwise draw a control that
+        cannot work. The server-side gate is ai_guard(); this is only so nothing is offered."""
+        return dict(ai_live=C.ai_live)
+
+    @app.context_processor
     def _language():
         """The interface language for this workspace, and the t() every template uses."""
         import i18n
@@ -153,10 +172,15 @@ def create_app(config=None, init=True, database_url=None):
                 if not getattr(g, "ws", None):
                     return dict(ready=False, jobs=[], when="", why="", where=[])
                 when, why = social.best_time(g.ws)
-                where = [(r["platform"], social.PLATFORMS.get(r["platform"], r["platform"])) for r in social.accounts(g.ws["id"])] or [("instagram", "Instagram")]
-                return dict(ready=bool(social.account(g.ws["id"])), jobs=social.jobs_for(g.ws["id"], content_id), when=when, why=why, where=where)
+                live = social.accounts(g.ws["id"])
+                where = [(r["platform"], social.PLATFORMS.get(r["platform"], r["platform"])) for r in live] or [("instagram", "Instagram")]
+                # "Ready" used to mean an Instagram account specifically, so a workspace with only a
+                # LinkedIn page connected was told nothing was connected and offered the reminder
+                # fallback - while the LinkedIn posting it already had sat there working.
+                return dict(ready=bool(live), jobs=social.jobs_for(g.ws["id"], content_id), when=when, why=why,
+                            where=where, names=[lbl for _k, lbl in where] if live else [])
             except Exception:
-                return dict(ready=False, jobs=[], when="", why="", where=[])
+                return dict(ready=False, jobs=[], when="", why="", where=[], names=[])
         return dict(pub_info=pub_info, reel_info=reel_info)
 
     @app.before_request
@@ -381,12 +405,22 @@ def create_app(config=None, init=True, database_url=None):
                 groups["Content"].insert(cal_i + 1, groups["Content"].pop(ci_i))
             d["NAV"] = OrderedDict((k, v) for k, v in groups.items() if v)
             d["NAV_TAG"] = {"Strategy": "plan & position", "Content": "make & schedule", "Campaigns": "launch & reach", "Promotions & Events": "sales, drops, events", "Content Ops": "creators & invoices", "Growth": "results & reports", "Intelligence": "news & AI"}
-            # a short, always-visible list of the pages people use every day; everything else is found through the search bar / "Find any tool"
+            # A short, always-visible list of the pages people use every day; everything else is
+            # found through the search bar / "Find any tool".
+            #
+            # This list must only hold pages this plan can actually open. It used to include AI
+            # Studio unconditionally, so a Free workspace saw it three times on its home page and
+            # in the four-item "Basics" sidebar — and every one of those led to a 403 unlock page.
+            # The narrowest, most focused view the app offers is the worst place to put a locked
+            # door. On a plan without AI the slot goes to the Idea Bank, which is the free
+            # alternative the unlock page points at anyway.
             _all = {h: lbl for items in d["NAV"].values() for lbl, h in items}
-            _ess = [url_for(x) for x in ("calendar_view", "moodboards")] + [url_for("m_list", key=k) for k in ("content_items", "tasks", "campaigns", "leads")] + [url_for("ai_studio")]
+            _ai_ok = "ai" in g.plan["features"] and g.plan["ai_credits"] > 0
+            _gen = url_for("ai_studio") if _ai_ok else url_for("ideas")
+            _ess = [url_for(x) for x in ("calendar_view", "moodboards")] + [url_for("m_list", key=k) for k in ("content_items", "tasks", "campaigns", "leads")] + [_gen]
             d["ESSENTIALS"] = [(_all[h], h) for h in _ess if h in _all]
             # sidebar size: 1 = Basics (the four everyday pages), 2 = Daily (all seven essentials), 3 = Team (plus team and client pages)
-            _lv1 = {url_for("calendar_view"), url_for("m_list", key="content_items"), url_for("m_list", key="tasks"), url_for("ai_studio")}
+            _lv1 = {url_for("calendar_view"), url_for("m_list", key="content_items"), url_for("m_list", key="tasks"), _gen}
             d["ESS_LV"] = {h: (1 if h in _lv1 else 2) for _, h in d["ESSENTIALS"]}
             _team = []
             if g.role in C.TEAM_MANAGERS:
@@ -424,17 +458,57 @@ def create_app(config=None, init=True, database_url=None):
                         continue
                     _seen.add(vis)
                     path = href.split("?")[0]
-                    tabs.append(dict(ek=(ep, kw.get("key")), more=(ep, kw.get("key")) in MORE_TABS, label=lbl + (" 🔒" if (_label_of.get(vis, "").endswith("🔒") or (ep == "team_hub" and "group" not in g.plan["features"])) else ""), href=href, paths=[path] + extra, on=False))
+                    _locked = bool(_label_of.get(vis, "").endswith("🔒") or (ep == "team_hub" and "group" not in g.plan["features"]))
+                    tabs.append(dict(ek=(ep, kw.get("key")), more=(ep, kw.get("key")) in MORE_TABS, label=lbl + (" 🔒" if _locked else ""), href=href, paths=[path] + extra, on=False, locked=_locked))
                 for glabel, members in GROUPS:      # one tab per kind of page; a small switch moves between the pages
                     have = [t for m in members for t in tabs if t["ek"] == m]
                     if len(have) > 1:
                         rep = have[0]
                         rep["subs"] = [dict(label=t["label"], href=t["href"], paths=t["paths"]) for t in have]
                         rep["paths"] = [p for t in have for p in t["paths"]]
+                        # Folding replaces the label with the group's own ("AI Studio" + "Ideas" ->
+                        # "AI & ideas"), which drops the padlock the member label carried. The
+                        # backstop pass below puts it back and repoints the href, for every tab,
+                        # however it was grouped — doing it here as well only half-worked, because
+                        # which groups fold at all depends on what this plan and role can see.
                         rep["label"], rep["more"] = glabel, all(t["more"] for t in have)
                         tabs = [t for t in tabs if t is rep or t not in have]
                 if tabs:
-                    _hubs.append(dict(key=hb["key"], icon=hb["icon"], label=hb["label"], lv=hb["lv"], href=tabs[0]["href"], tabs=tabs, on=False))
+                    _hubs.append(dict(key=hb["key"], icon=hb["icon"], label=hb["label"], lv=hb["lv"], href=tabs[0]["href"], tabs=tabs, on=False,
+                                      all_locked=all(t.get("locked") for t in tabs)))
+            # ---- One pass over the finished sections, so that nothing offers a door that will not
+            # open without saying so. The app deliberately shows paid features to people who do not
+            # have them, and the sidebar's own entries have always been marked with a padlock. The
+            # sections and tabs built above were not: tapping "Influencers & PR", or the folded
+            # "AI & ideas" tab, went straight to a 403 unlock page looking like any other link.
+            #
+            # This runs after the tabs are grouped rather than inside the grouping, because which
+            # groups fold at all depends on the plan, the role and the industry — the padlock kept
+            # being dropped in whichever path was not being looked at. Here there is one rule, and
+            # it holds for every combination: the nav label for a page is the single source of
+            # truth for whether it is locked.
+            _is_locked = lambda h: _label_of.get(h, "").endswith("🔒")
+            for hb in _hubs:
+                for t in hb["tabs"]:
+                    for s in (t.get("subs") or []):
+                        s["locked"] = _is_locked(s["href"])
+                        if s["locked"] and not s["label"].endswith("🔒"):
+                            s["label"] += " 🔒"
+                    subs = t.get("subs") or []
+                    # A folded tab opens whichever of its pages this plan can use, and is only
+                    # locked when none of them can be used.
+                    if subs:
+                        _usable = next((s for s in subs if not s["locked"]), None)
+                        t["locked"] = _usable is None
+                        if _usable is not None:
+                            t["href"] = _usable["href"]
+                    else:
+                        t["locked"] = bool(t.get("locked")) or _is_locked(t["href"])
+                    if t["locked"] and not t["label"].endswith("🔒"):
+                        t["label"] += " 🔒"
+                _open = next((t for t in hb["tabs"] if not t["locked"]), None)
+                hb["href"] = (_open or hb["tabs"][0])["href"]
+                hb["all_locked"] = _open is None
             _fk, _show_more = _hubs_focus(g.user["focus"] if g.user and "focus" in g.user.keys() else "")
             d["HUBS_ALL"] = [(hb["key"], hb["icon"], hb["label"]) for hb in _hubs]
             d["MENU_SEL"] = sorted(_fk) if _fk is not None else [hb["key"] for hb in _hubs]
@@ -442,8 +516,14 @@ def create_app(config=None, init=True, database_url=None):
             _tucked = []
             if _fk is not None:      # the person chose which sections to see: the rest are hidden from the sidebar but stay in search and in "All tools"
                 _keep = []
+                # A section that was switched off used to be lifted back into the essentials
+                # whenever you were on one of its pages. The sidebar then rearranged itself as you
+                # walked around it: the thing you had just clicked in More tools disappeared from
+                # there and turned up above, and going anywhere else put it back. Switched off
+                # means switched off; where you are is shown by highlighting the More tools entry
+                # instead of moving it.
                 for hb in _hubs:
-                    (_keep if hb["key"] in _fk or any(pp == request.path or request.path.startswith(pp.rstrip("/") + "/") for t in hb["tabs"] for pp in t["paths"]) else _tucked).append(hb)
+                    (_keep if hb["key"] in _fk else _tucked).append(hb)
                 _hubs = _keep
             _skip = {url_for("m_list", key="content_items")} | {url_for(e, **({"key": k2} if k2 else {})) for e, k2 in FOLDED}      # the raw table of posts: Posts already covers it
             _other = [(lbl, h) for h, lbl in _label_of.items() if h not in _seen and h not in _skip]
@@ -467,7 +547,16 @@ def create_app(config=None, init=True, database_url=None):
             # Profile > Menu lands here straight away, even if it is the only one, so nothing you
             # turned off becomes unreachable.
             d["ESS_TOOLS_ALL"] = _tools_url
-            d["ESS_TOOLS"] = [(hb["icon"] + " " + hb["label"], hb["tabs"][0]["href"]) for hb in _tucked]
+            # Which of the tucked-away sections the current page belongs to, so More tools can say
+            # "you are in here" without the list shuffling itself around.
+            _here = {hb["href"] for hb in _tucked
+                     if any(request.path == pp or request.path.startswith(pp.rstrip("/") + "/")
+                            for t in hb["tabs"] for pp in t["paths"])}
+            # Use the section's own href (its first tab this plan can open, not simply its first
+            # tab), and carry the lock through when every tab in it is locked. Before this, the
+            # "More tools" strip offered six sections whose links went straight to an unlock page
+            # with nothing to say they would.
+            d["ESS_TOOLS"] = [(hb["icon"] + " " + hb["label"] + (" 🔒" if hb.get("all_locked") else ""), hb["href"]) for hb in _tucked]
             if _show_more:
                 if isinstance(_show_more, list):
                     _known = {hh: l for l, hh in _pool}
@@ -476,6 +565,9 @@ def create_app(config=None, init=True, database_url=None):
                 else:
                     _picked = _pool                # an older save meant "show them all"
                 d["ESS_TOOLS"] = d["ESS_TOOLS"] + [x for x in _picked if x[1] not in {h for _l, h in d["ESS_TOOLS"]}]
+            _here |= {h for _l, h in d["ESS_TOOLS"] if request.path == h.split("?")[0]}
+            d["ESS_TOOLS"] = [(l, h, h in _here) for l, h in d["ESS_TOOLS"]]
+            d["ESS_TOOLS_HERE"] = bool(_here)
             _p = request.path
             for hb in _hubs:
                 for t in hb["tabs"]:
@@ -523,21 +615,38 @@ def create_app(config=None, init=True, database_url=None):
         r.headers.setdefault("X-Content-Type-Options", "nosniff")
         r.headers.setdefault("X-Frame-Options", "DENY")
         r.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-        r.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        # microphone=(self), not microphone=(). Team chat records voice notes with
+        # getUserMedia({audio:true}); blocking the microphone outright meant every person who
+        # tapped the mic button got "Microphone is blocked in this browser" - a message that blamed
+        # their browser for a header this app sent about itself. Same-origin only; a third party in
+        # a frame still gets nothing, and camera and location stay shut because nothing asks for them.
+        r.headers.setdefault("Permissions-Policy", "camera=(), microphone=(self), geolocation=()")
         r.headers.setdefault("Content-Security-Policy", "frame-ancestors 'none'; base-uri 'self'; object-src 'none'")
         if C.PROD:
             r.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
-        if r.mimetype == "text/html" and r.status_code < 400 and not r.direct_passthrough and not request.path.startswith("/static") and (not app.testing or request.headers.get("X-Icons")) and (not g.get("user") or request.endpoint in OUTSIDE_PAGES):
-            try:
-                import icons as _ic
-                r.set_data(_ic.swap(r.get_data(as_text=True)))
-            except Exception:
-                pass
+        # Order matters. The emoji at the front of a page title is stripped first, so that a 34px
+        # display heading is words alone; then every emoji still standing — in the sidebar, on
+        # buttons, tabs and cards — becomes a line icon. The other way round the stripper finds an
+        # <i> tag where the emoji used to be, matches nothing, and every heading keeps an icon.
         if g.get("user") and r.mimetype == "text/html" and r.status_code < 400 and not r.direct_passthrough:
             try:      # page titles are plain words; emoji stay on buttons, tabs and cards
                 body = r.get_data(as_text=True)
                 if 'class="app' in body[:4000]:
                     r.set_data(_TITLE_EMOJI.sub(r"\1", body))
+            except Exception:
+                pass
+        # The signed-in app used to be left out of this, so the whole product ran on raw emoji while
+        # only the marketing pages got the icon set. Emoji are a different size, colour and baseline
+        # on every operating system and cannot take the theme colour, which is most of why the app
+        # read as generated rather than designed.
+        # Up to 500, not 400: the page somebody is most likely to meet with an error code on it is a
+        # 404, and it was the one page in the app still showing a colour emoji where every other
+        # page had an icon. A 5xx is left alone — the less work done while something is already
+        # broken, the better.
+        if r.mimetype == "text/html" and r.status_code < 500 and not r.direct_passthrough and not request.path.startswith("/static") and (not app.testing or request.headers.get("X-Icons")):
+            try:
+                import icons as _ic
+                r.set_data(_ic.swap(r.get_data(as_text=True)))
             except Exception:
                 pass
         if g.get("user") and r.mimetype == "text/html":

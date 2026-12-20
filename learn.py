@@ -1,7 +1,7 @@
 """What actually worked, learnt from this business rather than guessed from its industry.
 
 Two sources, deliberately kept apart:
-  * what Instagram reports (post_stats) - true, but only exists once posts publish through Debut
+  * what Instagram reports, or what the owner typed in by hand (post_stats) - true either way
   * what the owner says (post_feedback) - three taps, three days after a post goes out
 
 The second one matters more than it looks. Most small businesses will not connect an API for weeks,

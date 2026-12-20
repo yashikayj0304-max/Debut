@@ -25,6 +25,7 @@ Everything below was checked against the code in this repo. Where something was 
 | Integrations | Lead-capture form + website webhook (all plans); REST API with keys (Team/Agency); calendar feed; shareable client report |
 | Security | Roles incl. Team Lead, CSRF, rate limits, **two-factor login (TOTP)**, SSRF guard, upload sniffing, audit log |
 | Branding | App name comes from `APP_NAME` (default **Debut**); logo is `static/icons/`; theme colours are CSS variables at the top of `static/style.css` |
+| Icons | One line-icon set in `icons.py`. Emoji in page text are swapped for it on the way out, on every page, signed in or not. Expressive emoji (🔥 👋 🎉 ❤️) are deliberately left alone — see the EMO table. **After adding, renaming or removing an icon, run `python icons.py`**: the rules are served from `static/pop.css`, not built per request, and a test fails if the two drift. |
 | Mobile | Installable PWA (Android/iOS home screen), mobile menu; no native app |
 
 **Architecture in one line:** Browser → HTTPS proxy (Render / Caddy / Cloudflare) → gunicorn (`wsgi:app`) → PostgreSQL.
@@ -46,8 +47,14 @@ billing.py     Razorpay subscribe / verify / cancel / webhook (+ demo mode for n
 workspace.py   team & roles, activity, account, 2FA, integrations/API keys, export, delete workspace
 admin.py       platform-owner console at /admin (+ read-only support view)
 views.py       all product screens
+insights.py    one home for post metrics, so every screen reports the same numbers
+sheetio.py     spreadsheets in and out: an uploaded .xlsx/.csv as plain grids, grids as a workbook
+boardpng.py    a whole mood board redrawn as one PNG (Pillow), for sending to people who never log in
+boards_lib.py  ready-made mood boards (palette, mood, shot list) as plain data
+icons.py       the line-icon set, and the swap that puts it in place of emoji on every page
 templates/     ~45 HTML pages       static/  CSS, vendored Chart.js, PWA icons
-tests/         pytest suite (132 tests)
+static/board.js  the mood-board canvas: selection, snapping, align, undo, clipboard paste
+tests/         pytest suite (623 tests)
 docs/          customer guides (PDF) and this developer guide
 Launch Debut.bat  Windows one-click local launcher
 deploy/        Caddyfile, backup.sh
@@ -115,7 +122,9 @@ The app reads env vars (and a local `.env` file, which is git-ignored). Full ann
 | Variable | Notes |
 |---|---|
 | `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Uses STARTTLS on the given port. Without SMTP **no email is sent** in production (verification, password reset, invites all break). |
-| `ANTHROPIC_API_KEY`, `GTM_MODEL` | Default model string is in `config.py`; confirm it is available on your key, else set `GTM_MODEL`. |
+| `ANTHROPIC_API_KEY`, `GTM_MODEL` | Default model string is in `config.py` (**`claude-haiku-5-5`** — the cheapest first-party model, about twenty times cheaper than Sonnet on these prompts); confirm it is available on your key, else set `GTM_MODEL`. |
+| `AI_FEATURES` | **The main cost switch.** Comma-separated list of the AI features allowed to call the API. Default `launch_deck,tasks`. The ones left out (`board`, `studio`, `rewrite`, `ask`, `pulse`) cost nothing and their pages explain the free alternative instead of showing a broken button. See §AI cost control. |
+| `AI_TASKS_WEEKLY` | Comma-separated tasks that are **not** generated per customer because the answer is the same for a whole industry (market research, trends, the news brief, the festival calendar, personas, KPIs, blog briefs). You publish these weekly; `/api/ai` answers 404 and points at Live news. Remove a name to put it back on the live API. |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | See §7 |
 | `RAZORPAY_PLAN_STARTER`, `RAZORPAY_PLAN_TEAM`, `RAZORPAY_PLAN_AGENCY` | Razorpay plan IDs (`plan_XXXX`) |
 | `REQUIRE_ADMIN_2FA` | Default **on in production**: the platform admin must have two-factor login enabled to reach `/admin` (§9d). Set `0` only temporarily. |
@@ -359,6 +368,7 @@ All under **Integrations** in the app (owner/admin/lead/manager).
 ## 9g. Roles, data visibility and agencies (read before promising anything to customers)
 
 - **Creator (freelancer) role** sees only: content items, Content Library, tasks, references, **content orders**, mood boards, calendar, Idea Bank. On content orders the **client price and creator cost fields are hidden** everywhere for creators (list, form, board, search) and are ignored if forged in a form post (`HIDDEN_FOR_CREATOR` in `modules.py`, enforced in `views.py`; covered by `test_freelancers_never_see_agency_money`). Extend that dict if other fields become sensitive.
+- **Creators and mood boards:** `CREATOR_OK` in `app.py` is an allow-list of endpoint names, and the mood board is made of about thirty of them. It originally listed only the handful a board needed when it was a simple grid, so as the canvas grew a creator could open a board and add a card but not paste a picture, pick several cards, undo a delete, type into a table, colour a sticky, start from a ready-made board or export anything — the canvas asks for all of those over `fetch`, so each failed as a silent 403. The list now covers the whole canvas and both exports. Deliberately still out: `board_generate` (spends the workspace's AI credits), `board_save_colours` (writes to the Brand Kit, which creators do not have) and `board_share` (publishing a link outside). If you add a board endpoint, add it here too, or it will fail only for freelancers and only in production. Covered by `test_a_creator_can_actually_use_the_board_they_are_allowed_to_open`.
 - **Viewer role is read-only access to every module on the plan**, including the Clients list, invoices and payouts and creator costs. It is designed for **internal** stakeholders. For **external clients** tell customers to use the read-only **Client report share link** (Starter+) or a separate workspace per client. The in-app roles table and the customer guides say this explicitly.
 - For **external clients** the app now has a dedicated **Client** role and a **client portal** (§9i). Do not give clients the Viewer role.
 - **Ownership transfer** is built (Account > Transfer ownership, owner only, needs password + 2FA code + typing TRANSFER; the old owner becomes Admin; the new owner is emailed). The subscription stays with the workspace; the new owner should review billing details.
@@ -426,6 +436,10 @@ Agencies invite their clients as **Client** members (Team & roles > Invite, role
 ## 9l. Brand theming, the mood board canvas, and first-time onboarding
 
 - **Brand theming:** business workspaces (any industry except `personal_brand`) can set a hex colour in Account > Brand colours (`ws.account_theme` / `ws.account_theme_reset`, owner/admin only). It's stored in `workspaces.brand_color` and expanded server-side into a small palette (`services.hex_shades`: a darker shade, two light tints) that overrides the CSS variables `--pri/--pri-d/--pri2/--pri3/--accent` via an inline `<style>` block in `base.html`. Applies everywhere that template is used, including the client portal and printed report. `personal_brand` workspaces always render the default lavender theme and the route 403s if they try to set one.
+- **The Instagram grid shows Instagram's crop, not ours:** a profile grid displays every thumbnail at 3:4 (1012×1350) whatever shape the post was, which Instagram changed from 1:1 in 2025. Debut designs feed posts at 4:5 (1080×1350) — right for the feed, and 6.25% of the width wider than the grid keeps, so a logo near the edge survives everywhere except the profile. `/grid` renders tiles at 3:4 with a toggle that opens them back to 4:5 and shades the 3.125% strip each side; `static/studio.js` draws the same strip on the design canvas (`crop34`, shown only for a 4:5 post, never for a square or a story). The export path (`frame()`) passes no guides at all, so nothing of this reaches a file — covered by `test_an_exported_image_is_never_drawn_with_guides` and measured end to end by `sim/safezone.py`. If you change the designed size or the grid ratio, change `test_the_trimmed_strip_is_the_width_instagram_really_takes` with it: it recomputes the strip from first principles rather than hard-coding a number.
+- **Colours out of a photograph:** `POST /moodboards/item/<id>/colours` reads an image card already on the board and pins five hex swatches under it, each labelled with the role the ready-made boards use (Base / Accent / Highlight / Soft tint / Ink). `services.photo_palette` does the reading with Pillow and nothing else — the frequent colours are candidates, and the pick is weighted by share *and* saturation so the one colour a photo is about does not lose to the tablecloth behind it; colours closer than 90 (sum of channel differences) to one already picked are skipped, so a beige wall cannot fill the palette. `services.read_media` is the only way it reaches a file, and that returns `(None, None)` for anything not stored by us, so this endpoint can never be used to make the server fetch an outside address. Tests: `tests/test_board_palette.py`.
+- **A board as one picture:** `GET /moodboards/<id>/board.png` redraws the whole board server-side with Pillow (`boardpng.py`) at twice canvas size, capped at 4200px a side. It is a redraw, not a screenshot: every item kind is painted from its stored data, photographs are centre-cropped the way `object-fit: cover` crops them, and the ready-made boards' placeholder cards are drawn as dashed empty frames. Fonts come from `postcard.py`'s loader, which prefers the two DejaVu faces bundled in `static/fonts/`, so a server with no system fonts still produces a readable file. Tests: `tests/test_board_png.py`.
+- **How a board is laid out:** `views._collage` is a skyline packer, shared by the ready-made boards and the AI builder. Each kind asks for the size that suits it — the first photograph is a hero at twice the grid cell, colours are narrow chips, a link is one line tall, a table is as wide as its columns need — and every piece is placed at the highest position it fits, ties going left. A run of consecutive colour items is placed as one row so a palette reads as a palette, and a heading starts a clear row. It only decides where things start; the canvas is free-form and everything can be dragged.
 - **Mood board canvas:** `board_items` now has `x, y, w, h, z` columns. New items are placed automatically in a cascading grid (`views._next_slot`); dragging (pointer events, no library) and resizing save instantly via `POST /moodboards/item/<id>/place` (JSON, bounds-clamped, workspace-scoped). `POST /moodboards/<id>/arrange` snaps everything back to a tidy grid. Boards created before this existed get their items placed once, the first time the board is opened (`x=-1` sentinel). Creators can use boards fully; viewers remain read-only.
 - **First-time tour:** a client-side spotlight tour (no new dependency) runs once per user on first dashboard load, driven by `data-tour` attributes in the sidebar; finishing or skipping it POSTs to `/account/onboarded` (`users.onboarded`). Replayable any time from Help & guides ("Take the tour again"). The Help page also has a static "Where is everything?" quick-reference table.
 
@@ -538,7 +552,7 @@ Run on the real staging URL, in this order:
 | `too many connections` / pool timeouts | Reduce `WEB_CONCURRENCY` or raise DB connection limit / add PgBouncer |
 | Calendar (.ics) links stopped working | `SECRET_KEY` changed, or someone used **Reset link** |
 | `postgres://` URL errors | Already auto-converted; if you still see driver errors, use `postgresql+psycopg2://…` and ensure `psycopg2-binary` installed |
-| AI returns "not configured" / 402 | No `ANTHROPIC_API_KEY`, or the workspace used its monthly AI credits (by design) |
+| AI returns "not configured" / 402 / 403 / 404 | No `ANTHROPIC_API_KEY`; or the workspace used its monthly AI credits; or the plan has no AI credits at all (Free); or the task is published weekly instead (`AI_TASKS_WEEKLY`). All four are by design — see §AI cost control |
 | Owner can't reach `/admin` in production | Admin needs a **verified email** and **2FA on** (`REQUIRE_ADMIN_2FA`). Enable 2FA under Account; if the phone is lost: `python manage.py reset-2fa <email>` |
 | Digest emails never arrive | The cron job (§5) isn't scheduled, SMTP isn't configured, the user's email isn't verified, they opted out, or there was nothing due (it only sends when something needs them) |
 | Website form can't post to the lead webhook | Wrong/reset key (404), missing email/phone (400), blocked by an ad-blocker, or a proxy stripping CORS headers; test with `curl -i -X OPTIONS <hook-url>` (expect 204 + `Access-Control-Allow-Origin: *`) |
@@ -602,7 +616,7 @@ Third-party code bundled: Chart.js 4.5.1 (MIT) in `static/vendor/`, licence file
 - The PWA is a web app, not a native store app; it works online, with only static assets and an offline notice cached.
 - News feeds are fetched on demand with a 15-minute per-workspace cache (no background worker); emails are sent synchronously.
 - Schema upgrades are additive only.
-- Free-plan workspaces cost real money (AI credits, storage): keep the Free limits modest and watch the "Free workspaces" tile in `/admin`.
+- Free-plan workspaces cost you **no AI** (Free carries zero AI credits by design) but they do cost storage and email: keep the Free limits modest and watch the "Free workspaces" tile in `/admin`.
 
 *End of guide.*
 
@@ -676,6 +690,61 @@ partial dictionary degrades gracefully. `workspaces.lang` picks it; the context 
 exposes `t`, `LANG` and `LANGUAGES`, and translates hub/tab labels into per-request copies — never the
 shared `hubs.HUBS` dicts, or one workspace's language would leak into another's. Hindi covers the
 navigation, bottom bar and main actions; deeper screens stay English by design.
+
+## AI cost control
+
+Every API call Debut can make is behind one switch, so the bill is a setting rather than a surprise.
+
+**What is paid for, and by whom.** Generating anything with AI is a paid action on every plan, Free
+included: Free carries `ai_credits: 0`, so `/ai` and `/api/ai` answer 403 and the unlock page names
+the free alternatives.
+
+One path used to escape all of this and is worth knowing about, because it is the shape of mistake
+to watch for. The scheduled publisher writes a caption for a due post that has none, and that call
+checked only whether an API key existed — not the feature switch, not the plan, not the credit
+allowance — and recorded nothing. Any workspace on any plan, Free included, got Claude-written
+captions charged to your account, on a timer, uncounted. It is now behind the `caption` feature
+key, which is **off by default**, and is checked against the workspace's plan and credits by
+`services.ai_allowed_for()` — the no-request-context equivalent of `ai_guard`.
+
+The lesson generalises: the gate has to sit at the **callers of `claude_call`**, not at the routes.
+`tests/test_ai_features.py::test_every_caller_of_the_api_is_gated` walks every function in
+`views.py`, `studio.py` and `autofill.py` and fails if one reaches the API without passing
+`ai_guard` or `ai_allowed_for` first.
+
+**Checked is not the same as charged.** `ai_guard` only asks whether the allowance covers a call;
+a separate `ins("ai_usage", ...)` (or `services.ai_record()`) writes the spend down. The mood board
+generator and the studio rewrite passed the check and never recorded anything, so they reported an
+unchanged credit count and could be run again without limit. Both now record on success — after the
+call, so a refused or failed generation is free.
+
+**Three layers, all in `config.py`:**
+
+1. `AI_FEATURES` — which of the seven call sites may run at all. Default is `launch_deck,tasks`.
+2. `AI_TASKS_WEEKLY` — which writing tasks are published by you weekly instead of generated per
+   customer. Thirteen by default, because their answer is identical across an industry.
+3. `PLANS[...]["ai_credits"]` — the per-workspace monthly ceiling, and `AI_DAILY_CAP` the
+   platform-wide one.
+
+Layer 1 and 2 are checked before any request leaves the server, so a switched-off feature costs
+nothing even if someone hammers it. Both are read from the environment, so changing what you pay
+for is a dashboard change and a restart — not a code change and a deploy.
+
+**Roughly what a call costs** (at `claude-haiku-5-5`, $0.10 / $0.50 per million tokens, ₹95/$):
+
+| Call | Credits | Your cost |
+|---|---|---|
+| Launch Deck | 4 | ₹0.24 – ₹0.36 |
+| A per-brand task (ad copy, GTM plan, report) | 1 – 2 | ₹0.15 – ₹0.22 |
+| A Free workspace, per month | — | ₹0 |
+
+The payment gateway's fee is four to five times the AI cost on any paid plan, so the AI is not the
+thing to optimise next — the gateway is. See §7.
+
+**Turning a feature back on.** Add its name to `AI_FEATURES` and restart. Check the output quality
+yourself before relying on it: Haiku is a smaller model, and the Launch Deck is the one thing
+customers are paying for. `ai_guard()` in `views.py` is the single chokepoint all seven call sites
+pass through, and `tests/test_ai_features.py` holds the switch to its promises.
 
 ## Why templates sit in two folders
 `templates/part1` and `templates/part2` hold ~52 files each, because GitHub's web uploader accepts at

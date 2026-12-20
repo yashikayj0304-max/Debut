@@ -69,7 +69,7 @@ def _pk():
 MANUAL_ORDER = ("launch_checklist", "content_items", "campaigns", "influencers", "leads", "tasks", "creators", "content_orders", "promotions", "events", "accounts",
                 "personas", "competitors", "key_dates", "brand_kit", "gtm_plans", "keywords", "kpis", "assets", "clients")
 EXTRA_COLUMNS = {
-    "workspaces": [("ai_voice", "TEXT DEFAULT ''"), ("ai_lang", "TEXT DEFAULT 'English'"), ("founding", "INTEGER DEFAULT 0"), ("brand_facts", "TEXT DEFAULT ''"), ("industry", "TEXT DEFAULT 'general'"), ("ics_key", "TEXT DEFAULT ''"), ("hook_key", "TEXT DEFAULT ''"), ("brand_color", "TEXT DEFAULT ''"), ("secondary_color", "TEXT DEFAULT ''"), ("logo_url", "TEXT DEFAULT ''")],
+    "workspaces": [("ai_voice", "TEXT DEFAULT ''"), ("ai_lang", "TEXT DEFAULT 'English'"), ("founding", "INTEGER DEFAULT 0"), ("brand_facts", "TEXT DEFAULT ''"), ("auto_insights", "INTEGER DEFAULT 1"), ("industry", "TEXT DEFAULT 'general'"), ("ics_key", "TEXT DEFAULT ''"), ("hook_key", "TEXT DEFAULT ''"), ("brand_color", "TEXT DEFAULT ''"), ("secondary_color", "TEXT DEFAULT ''"), ("logo_url", "TEXT DEFAULT ''")],
     "memberships": [("client_name", "TEXT DEFAULT ''")],
     "invites": [("client_name", "TEXT DEFAULT ''")],
     "comments": [("client_visible", "INTEGER DEFAULT 0")],
@@ -108,6 +108,9 @@ def init_schema(modules):
         # Templates a business wrote for itself. The steps live as JSON because a template is
         # edited and used whole - a separate steps table would add a join to every gallery view
         # and buy nothing.
+        # One row per workspace per week: what the account did, against the week before. Kept so the
+        # owner can open an old week rather than taking a number on trust.
+        f"CREATE TABLE IF NOT EXISTS week_reviews (id {pk}, workspace_id INTEGER NOT NULL, week VARCHAR(12) DEFAULT '', body TEXT DEFAULT '{{}}', made_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
         f"CREATE TABLE IF NOT EXISTS own_templates (id {pk}, workspace_id INTEGER NOT NULL, created_by INTEGER DEFAULT 0, name VARCHAR(80) DEFAULT '', icon VARCHAR(8) DEFAULT '', tag VARCHAR(24) DEFAULT '', anchor VARCHAR(60) DEFAULT '', notes VARCHAR(300) DEFAULT '', steps TEXT DEFAULT '[]', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
         # One row per person per screen per day, counted not logged: this answers "does anyone
         # actually open this" without keeping a trail of who looked at what when.
@@ -131,6 +134,7 @@ def init_schema(modules):
         f"CREATE TABLE IF NOT EXISTS post_stats (id {pk}, workspace_id INTEGER NOT NULL, content_id INTEGER DEFAULT 0, platform TEXT DEFAULT 'instagram', media_id TEXT DEFAULT '', reach INTEGER DEFAULT 0, likes INTEGER DEFAULT 0, comments INTEGER DEFAULT 0, saves INTEGER DEFAULT 0, shares INTEGER DEFAULT 0, views INTEGER DEFAULT 0, permalink TEXT DEFAULT '', fetched_at TEXT DEFAULT '', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
         f"CREATE TABLE IF NOT EXISTS publish_jobs (id {pk}, workspace_id INTEGER NOT NULL, content_id INTEGER NOT NULL, platform TEXT DEFAULT 'instagram', publish_at TEXT DEFAULT '', status TEXT DEFAULT 'queued', media_id TEXT DEFAULT '', error TEXT DEFAULT '', created_by INTEGER DEFAULT 0, sent_at TEXT DEFAULT '', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
         f"CREATE TABLE IF NOT EXISTS boards (id {pk}, workspace_id INTEGER NOT NULL DEFAULT 0, name TEXT, description TEXT DEFAULT '', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
+        f"CREATE TABLE IF NOT EXISTS board_conns (id {pk}, workspace_id INTEGER NOT NULL DEFAULT 0, board_id INTEGER, a_id INTEGER, b_id INTEGER, style TEXT DEFAULT 'arrow', label TEXT DEFAULT '', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
         f"CREATE TABLE IF NOT EXISTS board_items (id {pk}, workspace_id INTEGER NOT NULL DEFAULT 0, board_id INTEGER, kind TEXT, content TEXT, caption TEXT DEFAULT '', x INTEGER DEFAULT -1, y INTEGER DEFAULT -1, w INTEGER DEFAULT 240, h INTEGER DEFAULT 170, z INTEGER DEFAULT 1, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
     ]
     with engine.begin() as c:
@@ -158,8 +162,8 @@ def init_schema(modules):
             c.exec_driver_sql("DROP TABLE reference_links")
         if "feeds" in insp.get_table_names():     # News Sources fed nothing (Live news uses the topics you track), so the table is removed
             c.exec_driver_sql("DROP TABLE feeds")
-        for t in list(modules) + ["boards", "board_items", "memberships", "ai_usage", "audit_log", "comments", "notifications", "api_keys", "pulse_runs", "social_accounts", "publish_jobs", "post_stats", "post_feedback",
-                                  "chat_messages", "channels", "reactions", "reminders", "kudos", "invites", "presence", "page_locks", "page_access", "feedback", "idea_requests", "own_templates"]:
+        for t in list(modules) + ["boards", "board_items", "board_conns", "memberships", "ai_usage", "audit_log", "comments", "notifications", "api_keys", "pulse_runs", "social_accounts", "publish_jobs", "post_stats", "post_feedback",
+                                  "chat_messages", "channels", "reactions", "reminders", "kudos", "invites", "presence", "page_locks", "page_access", "feedback", "idea_requests", "own_templates", "week_reviews"]:
             col = "workspace_id"
             c.exec_driver_sql(f"CREATE INDEX IF NOT EXISTS ix_{t}_ws ON {t} ({col})")
         c.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_members_user ON memberships (user_id)")

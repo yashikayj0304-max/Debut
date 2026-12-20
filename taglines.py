@@ -36,7 +36,10 @@ TAGS = {
  "report": ("Your month, on <b>one page</b>", "Share it with a client in seconds."),
  "activity": ("Who did <b>what</b>", "A trail of every change."),
  "discover": ("Find your next <b>move</b>", "Fresh ideas picked for your industry."),
+ # Two lines: the second is used when the AI writing tasks are switched off and this page is
+ # the weekly briefing signpost instead (see config.AI_FEATURES).
  "ai": ("Your writing <b>sidekick</b>", "Captions, plans and replies, drafted in seconds."),
+ "ai_off": ("Written <b>every week</b>", "Research, market news and calendars, done for your industry."),
  "integrations": ("Plug in your <b>stack</b>", "Connect the tools you already use."),
  "team": ("Your <b>crew</b>", "Invite people, assign work, get it done together."),
  "notifications": ("What needs a <b>look</b>", "Only the stuff that matters."),

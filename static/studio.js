@@ -29,21 +29,106 @@
     return { bg: bg, fg: "#ffffff", accent: ac, soft: mix(pri, "#000000", .6), on: lum(ac) > .5 ? "#111" : "#fff" };
   }
 
+  /* Which ground each template stands on. Before this, every template was drawn on the same
+     gradient with the same glow, so a Diwali price tag and a monsoon checklist were the same
+     picture with different words in it. Five grounds, chosen to suit what the layout is doing:
+     paper for anything you read line by line, ink for a single loud figure, duo and band for
+     structure, wash for the one template whose whole job is to shout. */
+  var GROUND = {
+    cover: "duo", step: "paper", tip: "paper", quote: "paper", list: "paper", stat: "ink",
+    compare: "paper", offer: "solid", cta: "ink", photo: "ink", split: "duo", price: "band",
+    countdown: "ink", review: "paper", spotlight: "duo", poll: "ink", bold: "wash",
+    coupon: "paper", menu: "paper", timeline: "paper", stat3: "ink", event: "duo",
+    ribbon: "ink", collage: "paper", magazine: "paper", versus: "paper",
+    lookbook: "paper", question: "ink", quotes: "paper", strip: "paper"
+  };
+  function ratio(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); }
+  // Darken or lighten a colour until it can actually be read on the ground it sits on. The event
+  // looks pick accents for a dark sheet - Diwali's gold, Eid's amber - and on cream paper those
+  // came out as pale yellow on pale cream: a price nobody could read. The hue is kept, the
+  // lightness is moved only as far as it has to be.
+  function readable(fg, bg, min) {
+    min = min || 4.5;
+    if (ratio(fg, bg) >= min) return fg;
+    var towards = lum(bg) > .45 ? "#000000" : "#ffffff", out = fg;
+    for (var t = .08; t <= 1.001; t += .08) {
+      out = mix(fg, towards, t);
+      if (ratio(out, bg) >= min) return out;
+    }
+    return out;
+  }
+  function groundPalette(P, kind) {
+    var Q = {}; for (var k in P) Q[k] = P[k];
+    if (kind === "paper") {
+      // Paper takes its warmth from the look, so a Diwali sheet is cream and a monsoon one is cool.
+      Q.bg = mix(P.bg, "#fffaf4", .9); Q.bg2 = null;
+      Q.fg = mix(P.accent, "#141019", .86);
+      // The accent is a price, a rule, a number - things a person has to read off the paper.
+      Q.accent = readable(P.accent, Q.bg, 4.5);
+      Q.soft = mix(Q.bg, P.accent, .14);
+      Q.rule = mix(Q.bg, Q.fg, .16);
+      Q.on = ratio("#ffffff", Q.accent) >= 4.5 ? "#ffffff" : "#141019";
+    } else if (kind === "ink") {
+      Q.bg = mix(P.bg, "#07060c", .3); Q.bg2 = null;
+      Q.soft = mix(Q.bg, P.accent, .12); Q.rule = mix(Q.bg, Q.fg, .22);
+    } else if (kind === "solid") {
+      // The whole sheet is the offer. A coloured box inside a coloured box was never the point.
+      Q.bg = P.accent; Q.bg2 = mix(P.accent, P.accent2 || P.accent, .7);
+      Q.on = ratio("#ffffff", P.accent) >= 4.5 ? "#ffffff" : "#141019";
+      Q.fg = Q.on; Q.soft = mix(P.accent, "#000000", .14); Q.rule = Q.on + "33";
+    } else {
+      Q.rule = mix(P.bg, Q.fg, .22);
+    }
+    // Whatever the ground, the words set on the accent - a price, a step number, an option, a CTA -
+    // have to be readable against it. The look tables pick `on` by a rough lightness test that puts
+    // white on a mid-tone amber often enough to matter.
+    if (kind !== "paper" && kind !== "solid") Q.on = ratio("#ffffff", Q.accent) >= 4.5 ? "#ffffff" : "#141019";
+    return Q;
+  }
+
   /* ---------- drawing ---------- */
   var FONT = '"Bricolage Grotesque", Inter, "Segoe UI", system-ui, sans-serif';
+  // A second voice. Everything used to be set in the display face at weight 800 - headline, caption,
+  // price, footnote alike - which is why 26 different templates read as one. Display carries the
+  // headline; DM Sans carries everything a person reads as a sentence.
+  var TEXT = '"DM Sans", Inter, "Segoe UI", system-ui, sans-serif';
+  var LH = 1.06;          // display leading: 1.12 left headlines looking loose and unset
+  var LHT = 1.34;         // reading leading, for the text face
+  function track(ctx, px) { try { ctx.letterSpacing = px ? px + "px" : "0px"; } catch (e) {} }
   function wrap(ctx, text, maxW) {
     var words = String(text || "").split(/\s+/), lines = [], line = "";
     words.forEach(function (w) { var t = line ? line + " " + w : w; if (ctx.measureText(t).width > maxW && line) { lines.push(line); line = w; } else line = t; });
     if (line) lines.push(line); return lines;
   }
-  function fit(ctx, text, maxW, maxH, max, min, weight) {
-    for (var f = max; f >= min; f -= 4) { ctx.font = weight + " " + f + "px " + FONT; var l = wrap(ctx, text, maxW); if (l.length * f * 1.12 <= maxH) return { f: f, lines: l }; }
-    ctx.font = weight + " " + min + "px " + FONT; return { f: min, lines: wrap(ctx, text, maxW).slice(0, Math.floor(maxH / (min * 1.12))) };
+  // Display type is set tight and tracked in a little as it grows, the way a person would set it by
+  // hand; at 1.12 and zero tracking every headline sat apart from itself.
+  function fit(ctx, text, maxW, maxH, max, min, weight, fam, lh) {
+    fam = fam || FONT; lh = lh || LH;
+    // Width as well as height. wrap() can only break at a space, so one long unbroken word - a
+    // coupon code, a URL, a product name run together - came back as a single line wider than the
+    // frame and was drawn straight off both edges, because only the height was ever checked.
+    for (var f = max; f >= min; f -= 4) {
+      track(ctx, fam === FONT ? -f * .022 : 0); ctx.font = weight + " " + f + "px " + fam;
+      var l = wrap(ctx, text, maxW), widest = 0;
+      for (var i = 0; i < l.length; i++) widest = Math.max(widest, ctx.measureText(l[i]).width);
+      if (l.length * f * lh <= maxH && widest <= maxW) { track(ctx, 0); return { f: f, lines: l, fam: fam, lh: lh }; }
+    }
+    track(ctx, fam === FONT ? -min * .022 : 0); ctx.font = weight + " " + min + "px " + fam;
+    var out = { f: min, lines: wrap(ctx, text, maxW).slice(0, Math.max(1, Math.floor(maxH / (min * lh)))), fam: fam, lh: lh }; track(ctx, 0); return out;
   }
-  function drawText(ctx, lines, x, y, f, color, reveal) {
+  function setFit(ctx, t, weight) { track(ctx, t.fam === FONT ? -t.f * .022 : 0); ctx.font = weight + " " + t.f + "px " + t.fam; }
+  function drawText(ctx, lines, x, y, f, color, reveal, lh) {
+    lh = lh || LH;
     ctx.fillStyle = color; ctx.textBaseline = "top"; var left = reveal == null ? 1e9 : Math.floor(reveal * lines.join("").length);
-    lines.forEach(function (ln, i) { var s = ln; if (left < s.length) s = s.slice(0, Math.max(0, left)); left -= ln.length; ctx.fillText(s, x, y + i * f * 1.12); });
-    return y + lines.length * f * 1.12;
+    lines.forEach(function (ln, i) { var s = ln; if (left < s.length) s = s.slice(0, Math.max(0, left)); left -= ln.length; ctx.fillText(s, x, y + i * f * lh); });
+    track(ctx, 0);
+    return y + lines.length * f * lh;
+  }
+  /* A paragraph in the reading face: the sub-line under a headline, a caption, a note. */
+  function body(ctx, text, x, y, w, size, color, align) {
+    ctx.font = "400 " + Math.round(size) + "px " + TEXT; ctx.textAlign = align || "left";
+    var y2 = drawText(ctx, wrap(ctx, text, w), x, y, size, color, null, LHT);
+    ctx.textAlign = "left"; return y2;
   }
   function imgOf(s) { if (!s.img) return null; if (!s._im) { var i = new Image(); i.onload = function () { redraw(); }; i.src = s.img; s._im = i; } return s._im; }
   /* decorative layer drawn behind the words: it is what makes each event look different */
@@ -71,63 +156,210 @@
   function countTo(txt, p, live) { if (!live) return txt; var m = String(txt).match(/^(\D*)(\d[\d,]*)(.*)$/); if (!m) return txt; var v = parseInt(m[2].replace(/,/g, ""), 10), e = 1 - Math.pow(1 - clamp01(p * 1.3), 3), n = Math.round(v * e); return m[1] + (m[2].indexOf(",") > -1 ? n.toLocaleString("en-IN") : n) + m[3]; }
   function grad2(ctx, x, y, w, h, a, b) { var g = ctx.createLinearGradient(x, y, x + w, y + h); g.addColorStop(0, a); g.addColorStop(1, b); return g; }
   var NEWL = {
-    photo: function (c) {
-      var ctx = c.ctx, s = c.s, P = c.P, w = c.w, h = c.h, m = c.m, mw = c.mw, hasImg = !!(s.img && s._im && s._im.complete), py = h * .54, ph = h * .32;
-      if (!hasImg) { ctx.fillStyle = P.accent + "33"; ctx.beginPath(); ctx.arc(w / 2, h * .34, w * .27, 0, 7); ctx.fill(); ctx.font = Math.round(w * .34) + "px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#fff"; ctx.fillText(s.emoji || "📸", w / 2, h * .34 + 6); ctx.textAlign = "left"; ctx.textBaseline = "top"; }
-      ctx.fillStyle = hasImg ? "rgba(10,8,24,.72)" : P.soft + "ee"; roundRect(ctx, m * .6, py, w - m * 1.2, ph, 36); ctx.fill();
-      ctx.fillStyle = P.accent; roundRect(ctx, m, py + 30, w * .1, 8, 4); ctx.fill();
-      var t = fit(ctx, s.headline || "", mw, ph * .5, Math.round(w * .085), 34, 800); ctx.font = "800 " + t.f + "px " + FONT; var y = drawText(ctx, t.lines, m, py + 56, t.f, "#ffffff", c.rev);
-      if (s.sub) { ctx.font = "500 " + Math.round(w * .037) + "px " + FONT; drawText(ctx, wrap(ctx, s.sub, mw), m, y + 14, w * .037, "#ffffffdd", null); }
+    // A frame for a picture that is not there yet. It used to be a camera emoji the size of a fist,
+    // which is a stand-in shipped as a design; this at least says what it is waiting for.
+    // A range on one sheet. The set had nothing that showed four things at once, so a shop with a
+    // range had to make four posts or squeeze them into a list.
+    lookbook: function (c) {
+      var ctx = c.ctx, s = c.s, P = c.P, w = c.w, h = c.h, m = c.m, mw = c.mw, foot = c.foot;
+      var rows = partsOf(s).slice(0, 4), n = Math.max(1, rows.length);
+      var t = fit(ctx, s.headline || "", mw, h * .12, Math.round(w * .085), 32, 800); setFit(ctx, t, 800);
+      var y = drawText(ctx, t.lines, m, c.zoneTop - h * .02, t.f, P.fg, c.rev) + w * .04;
+      var g = w * .02, cols = n <= 2 ? n : 2, nrow = Math.ceil(n / cols);
+      var cw = (mw - g * (cols - 1)) / cols, ch2 = (foot - y - g * (nrow - 1)) / nrow;
+      for (var i = 0; i < n; i++) {
+        var x = m + (i % cols) * (cw + g), yy = y + Math.floor(i / cols) * (ch2 + g);
+        ctx.save(); ctx.beginPath(); roundRect(ctx, x, yy, cw, ch2, 22); ctx.clip();
+        ctx.fillStyle = i % 3 === 0 ? P.accent : P.soft; ctx.fillRect(x, yy, cw, ch2);
+        // A slot waiting for a picture says so, rather than showing a symbol standing in for one.
+        ctx.strokeStyle = (i % 3 === 0 ? P.on : P.fg) + "26"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(x, yy + ch2); ctx.lineTo(x + cw, yy); ctx.stroke();
+        ctx.restore();
+        var lab = fit(ctx, rows[i] || "", cw - w * .06, ch2 * .34, Math.round(w * .042), 18, 700, TEXT, LHT);
+        ctx.font = "700 " + lab.f + "px " + TEXT;
+        drawText(ctx, lab.lines, x + w * .03, yy + ch2 - w * .028 - lab.lines.length * lab.f * LHT,
+                 lab.f, i % 3 === 0 ? P.on : P.fg, null, LHT);
+      }
     },
+    // A question with its answer underneath: the shape of every "can you deliver outside Delhi"
+    // post a small business ends up writing by hand.
+    question: function (c) {
+      var ctx = c.ctx, s = c.s, P = c.P, w = c.w, h = c.h, m = c.m, mw = c.mw, foot = c.foot;
+      ctx.textBaseline = "top";
+      var qt = fit(ctx, s.headline || "", mw, h * .26, Math.round(w * .105), 34, 800);
+      ctx.font = "400 " + Math.round(w * .042) + "px " + TEXT;
+      var aw = wrap(ctx, s.sub || "", mw - w * .08);
+      var aH = s.sub ? aw.length * w * .042 * LHT + w * .09 : 0;
+      setFit(ctx, qt, 800);
+      var y = drawText(ctx, qt.lines, m, Math.max(c.zoneTop, foot - aH - w * .06 - qt.lines.length * qt.f * LH),
+                       qt.f, P.fg, c.rev);
+      if (s.sub) {
+        var ay = y + w * .06;
+        ctx.fillStyle = P.accent; roundRect(ctx, m, ay, mw, foot - ay, 26); ctx.fill();
+        ctx.font = "400 " + Math.round(w * .042) + "px " + TEXT;
+        drawText(ctx, aw, m + w * .04, ay + w * .045, w * .042, P.on, null, LHT);
+      }
+    },
+    // Three short quotes at once. One review card at a time made a wall of praise take three posts.
+    quotes: function (c) {
+      var ctx = c.ctx, s = c.s, P = c.P, w = c.w, h = c.h, m = c.m, mw = c.mw, foot = c.foot;
+      var rows = partsOf(s).slice(0, 3), n = Math.max(1, rows.length);
+      var t = fit(ctx, s.headline || "", mw, h * .11, Math.round(w * .075), 30, 800); setFit(ctx, t, 800);
+      var y = drawText(ctx, t.lines, m, c.zoneTop - h * .02, t.f, P.fg, c.rev) + w * .04;
+      var g = w * .022, bh = (foot - y - g * (n - 1)) / n;
+      rows.forEach(function (r, i) {
+        var yy = y + i * (bh + g), parts = String(r).split("—");
+        ctx.fillStyle = i % 2 ? P.soft : P.accent; roundRect(ctx, m, yy, mw, bh, 22); ctx.fill();
+        var fgc = i % 2 ? P.fg : P.on;
+        var qt2 = fit(ctx, "\u201c" + parts[0].trim() + "\u201d", mw - w * .09, bh * .56, Math.round(w * .046), 20, 700, TEXT, LHT);
+        ctx.font = "700 " + qt2.f + "px " + TEXT;
+        var qy = drawText(ctx, qt2.lines, m + w * .045, yy + w * .035, qt2.f, fgc, null, LHT);
+        if (parts[1]) { ctx.font = "400 " + Math.round(w * .03) + "px " + TEXT; ctx.fillStyle = fgc + "bb";
+          ctx.fillText("\u2014 " + parts[1].trim(), m + w * .045, qy + w * .012); }
+      });
+    },
+    // How something is made, read left to right. The timeline runs down the sheet; this is the
+    // version that fits a reel, where the eye travels across.
+    strip: function (c) {
+      var ctx = c.ctx, s = c.s, P = c.P, w = c.w, h = c.h, m = c.m, mw = c.mw, foot = c.foot;
+      var rows = partsOf(s).slice(0, 3), n = Math.max(1, rows.length);
+      var t = fit(ctx, s.headline || "", mw, h * .13, Math.round(w * .09), 32, 800); setFit(ctx, t, 800);
+      var y = drawText(ctx, t.lines, m, c.zoneTop - h * .02, t.f, P.fg, c.rev);
+      var mid = (y + foot) / 2, cw = (mw - w * .03 * (n - 1)) / n;
+      ctx.lineWidth = 3; ctx.strokeStyle = P.accent;
+      rows.forEach(function (r, i) {
+        var cx = m + i * (cw + w * .03) + cw / 2, rr = Math.min(cw * .32, w * .07);
+        if (i) { ctx.beginPath(); ctx.moveTo(cx - cw / 2 - w * .022, mid - rr * .1); ctx.lineTo(cx - cw / 2 + w * .006, mid - rr * .1); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(cx - cw / 2 + w * .006, mid - rr * .1); ctx.lineTo(cx - cw / 2 - w * .008, mid - rr * .1 - w * .012);
+          ctx.lineTo(cx - cw / 2 - w * .008, mid - rr * .1 + w * .012); ctx.closePath(); ctx.fillStyle = P.accent; ctx.fill(); }
+        ctx.fillStyle = P.accent; ctx.beginPath(); ctx.arc(cx, mid - rr * .1, rr, 0, 7); ctx.fill();
+        ctx.fillStyle = P.on; ctx.font = "800 " + Math.round(rr * .9) + "px " + FONT;
+        ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(String(i + 1), cx, mid - rr * .1);
+        ctx.textBaseline = "top";
+        var lab = fit(ctx, String(r), cw, foot - (mid + rr), Math.round(w * .038), 16, 700, TEXT, LHT);
+        ctx.font = "700 " + lab.f + "px " + TEXT; ctx.fillStyle = P.fg;
+        lab.lines.forEach(function (ln, k) { ctx.fillText(ln, cx, mid + rr + w * .025 + k * lab.f * LHT); });
+        ctx.textAlign = "left";
+      });
+    },
+    photo: function (c) {
+      var ctx = c.ctx, s = c.s, P = c.P, w = c.w, h = c.h, m = c.m, mw = c.mw, foot = c.foot;
+      var hasImg = !!(s.img && s._im && s._im.complete), py = h * .56;
+      if (!hasImg) {
+        var fy = h * .16, fh = py - fy - h * .04;
+        ctx.save(); ctx.strokeStyle = P.fg + "33"; ctx.lineWidth = 3; ctx.setLineDash([18, 14]);
+        roundRect(ctx, m, fy, mw, fh, 28); ctx.stroke(); ctx.setLineDash([]);
+        ctx.strokeStyle = P.fg + "1c"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(m, fy + fh); ctx.lineTo(m + mw, fy); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(m, fy); ctx.lineTo(m + mw, fy + fh); ctx.stroke(); ctx.restore();
+        ctx.font = "500 " + Math.round(w * .032) + "px " + TEXT; ctx.fillStyle = P.fg + "88";
+        ctx.textAlign = "center"; ctx.fillText("Your photo goes here", w / 2, fy + fh / 2 - w * .016); ctx.textAlign = "left";
+      }
+      ctx.textBaseline = "top";
+      var t = fit(ctx, s.headline || "", mw, h * .22, Math.round(w * .115), 34, 800);
+      ctx.font = "400 " + Math.round(w * .036) + "px " + TEXT;
+      var sH = s.sub ? wrap(ctx, s.sub, mw * .9).length * w * .036 * LHT + w * .03 : 0;
+      var y0 = foot - sH - t.lines.length * t.f * LH;
+      ctx.fillStyle = P.accent; ctx.fillRect(m, y0 - w * .045, w * .1, 6);
+      setFit(ctx, t, 800); var y = drawText(ctx, t.lines, m, y0, t.f, P.fg, c.rev);
+      if (s.sub) body(ctx, s.sub, m, y + w * .03, mw * .9, w * .036, P.fg + "e6");
+    },
+    // A real split: the colour field above carries the supporting line, the ground below carries the
+    // headline. The sparkle emoji that used to float in the top block is gone.
     split: function (c) {
-      var ctx = c.ctx, s = c.s, P = c.P, w = c.w, h = c.h, m = c.m, mw = c.mw, ty = c.zoneTop - h * .02, th = h * .27, hasImg = !!(s.img && s._im && s._im.complete);
-      ctx.fillStyle = grad2(ctx, m, ty, mw, th, P.accent, P.accent2 || P.accent); roundRect(ctx, m, ty, mw, th, 44); ctx.fill();
-      ctx.font = Math.round(th * .62) + "px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#fff"; ctx.fillText(s.emoji || "✨", w / 2, ty + th / 2 + 6); ctx.textAlign = "left"; ctx.textBaseline = "top";
-      var t = fit(ctx, s.headline || "", mw, h * .2, Math.round(w * .095), 38, 800); ctx.font = "800 " + t.f + "px " + FONT; var y = drawText(ctx, t.lines, m, ty + th + 36, t.f, P.fg, c.rev);
-      if (s.sub) { ctx.font = "500 " + Math.round(w * .04) + "px " + FONT; y = drawText(ctx, wrap(ctx, s.sub, mw), m, y + 14, w * .04, P.fg + "dd", null); }
-      ctx.fillStyle = P.fg + "22"; roundRect(ctx, m, y + 22, w * .36, w * .08, w * .04); ctx.fill(); ctx.font = "700 " + Math.round(w * .03) + "px " + FONT; ctx.fillStyle = P.fg; ctx.fillText("Tap for details  →", m + 24, y + 22 + w * .022);
+      var ctx = c.ctx, s = c.s, P = c.P, w = c.w, h = c.h, m = c.m, mw = c.mw, foot = c.foot;
+      if (s.sub) { ctx.textBaseline = "top"; var ts = fit(ctx, s.sub, mw, h * .14, Math.round(w * .055), 26, 700, TEXT, LHT); setFit(ctx, ts, 700); drawText(ctx, ts.lines, m, h * .17, ts.f, P.on, null, LHT); }
+      var t = fit(ctx, s.headline || "", mw, h * .34, Math.round(w * .145), 38, 800);
+      setFit(ctx, t, 800);
+      drawText(ctx, t.lines, m, foot - t.lines.length * t.f * LH, t.f, P.fg, c.rev);
     },
     price: function (c) {
-      var ctx = c.ctx, s = c.s, P = c.P, w = c.w, h = c.h, m = c.m, mw = c.mw, pa = partsOf(s), name = pa[0] || "", old = pa[1] || "", note = pa[2] || "", bh = h * .5, by = h * .5 - bh / 2 + h * .01;
-      ctx.fillStyle = grad2(ctx, m, by, mw, bh, P.accent, P.accent2 || P.accent); roundRect(ctx, m, by, mw, bh, 48); ctx.fill();
-            ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillStyle = P.on; ctx.font = "700 " + Math.round(w * .042) + "px " + FONT; ctx.fillText(name.slice(0, 34), w / 2, by + bh * .1);
-      var price = countTo(s.headline || "₹499", c.p, c.live), t = fit(ctx, price, mw - 140, bh * .38, Math.round(w * .24), 60, 800); ctx.font = "800 " + t.f + "px " + FONT; ctx.fillText(price, w / 2, by + bh * .26);
-      if (old) { ctx.font = "600 " + Math.round(w * .06) + "px " + FONT; var ow = ctx.measureText(old).width, oy = by + bh * .26 + t.f * 1.12 + 6; ctx.globalAlpha = .75; ctx.fillText(old, w / 2, oy); ctx.fillRect(w / 2 - ow / 2, oy + w * .032, ow, 5); ctx.globalAlpha = 1;
-        var a = parseFloat(old.replace(/[^\d.]/g, "")), b = parseFloat(String(s.headline || "").replace(/[^\d.]/g, "")); if (a > b && b > 0) { var pc = Math.round(100 * (a - b) / a); ctx.save(); ctx.translate(w - m - 30, by + 10); ctx.rotate(.22); ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(0, 0, w * .09, 0, 7); ctx.fill(); ctx.fillStyle = "#111"; ctx.textBaseline = "middle"; ctx.font = "800 " + Math.round(w * .042) + "px " + FONT; ctx.fillText(pc + "%", 0, -8); ctx.font = "700 " + Math.round(w * .024) + "px " + FONT; ctx.fillText("OFF", 0, w * .03); ctx.restore(); ctx.textBaseline = "top"; } }
-      if (note) { ctx.font = "700 " + Math.round(w * .036) + "px " + FONT; var nw = ctx.measureText(note).width + 56; ctx.fillStyle = P.bg; roundRect(ctx, w / 2 - nw / 2, by + bh - bh * .17, nw, w * .075, w * .037); ctx.fill(); ctx.fillStyle = P.fg; ctx.fillText(note, w / 2, by + bh - bh * .17 + w * .017); }
+      var ctx = c.ctx, s = c.s, P = c.P, w = c.w, h = c.h, m = c.m, mw = c.mw, pa = partsOf(s);
+      var name = pa[0] || "", old = pa[1] || "", note = pa[2] || "";
+      // The band behind this template is the ground, so the price sits straight on it. A gradient box
+      // inside a coloured frame was two surfaces doing one job.
+      ctx.textAlign = "center"; ctx.textBaseline = "top";
+      var price = countTo(s.headline || "₹499", c.p, c.live);
+      var t = fit(ctx, price, mw - w * .1, h * .22, Math.round(w * .3), 60, 800);
+      var grpH = (name ? w * .062 : 0) + t.f * LH + (old ? w * .09 : 0) + (note ? w * .105 : 0);
+      var gy = h * .5 - grpH / 2;
+      if (name) { ctx.font = "500 " + Math.round(w * .04) + "px " + TEXT; ctx.fillStyle = P.on + "dd"; ctx.fillText(name.slice(0, 36), w / 2, gy); gy += w * .062; }
+      setFit(ctx, t, 800);
+      var pyy = gy;
+      ctx.fillStyle = P.on; ctx.fillText(price, w / 2, pyy); track(ctx, 0);
+      var oy = pyy + t.f * LH + w * .02;
+      if (old) {
+        ctx.font = "500 " + Math.round(w * .055) + "px " + TEXT; var ow = ctx.measureText(old).width;
+        ctx.globalAlpha = .72; ctx.fillText(old, w / 2, oy); ctx.fillRect(w / 2 - ow / 2, oy + w * .031, ow, 4); ctx.globalAlpha = 1;
+        var a = parseFloat(old.replace(/[^\d.]/g, "")), b = parseFloat(String(s.headline || "").replace(/[^\d.]/g, ""));
+        if (a > b && b > 0) {
+          var pc = Math.round(100 * (a - b) / a); ctx.save(); ctx.translate(w - m - w * .04, h * .3); ctx.rotate(.2);
+          ctx.fillStyle = P.bg2 || mix(P.accent, "#000000", .35); ctx.beginPath(); ctx.arc(0, 0, w * .085, 0, 7); ctx.fill();
+          ctx.fillStyle = P.on; ctx.textBaseline = "middle"; setFit(ctx, { f: Math.round(w * .044), fam: FONT }, 800); ctx.fillText(pc + "%", 0, -w * .012);
+          ctx.font = "500 " + Math.round(w * .024) + "px " + TEXT; ctx.fillText("off", 0, w * .026); ctx.restore(); ctx.textBaseline = "top";
+        }
+      }
+      if (note) { ctx.font = "500 " + Math.round(w * .036) + "px " + TEXT; var nw = ctx.measureText(note).width + w * .06, ny = pyy + t.f * LH + (old ? w * .09 : 0) + w * .02; ctx.fillStyle = P.on; roundRect(ctx, w / 2 - nw / 2, ny, nw, w * .075, w * .037); ctx.fill(); ctx.fillStyle = P.accent; ctx.fillText(note, w / 2, ny + w * .018); }
       ctx.textAlign = "left";
     },
     countdown: function (c) {
-      var ctx = c.ctx, s = c.s, P = c.P, w = c.w, h = c.h, m = c.m, mw = c.mw, cx = w / 2, cy = h * .4, r = w * .27, sweep = c.live ? clamp01(c.p * 1.2) : 1;
-      ctx.lineWidth = w * .035; ctx.strokeStyle = P.fg + "22"; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.stroke();
+      var ctx = c.ctx, s = c.s, P = c.P, w = c.w, h = c.h, m = c.m, mw = c.mw, foot = c.foot;
+      var cx = w / 2, cy = h * .38, r = w * .26, sweep = c.live ? clamp01(c.p * 1.2) : 1;
+      ctx.lineWidth = w * .03; ctx.strokeStyle = P.fg + "1f"; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.stroke();
       ctx.strokeStyle = P.accent; ctx.lineCap = "round"; ctx.beginPath(); ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * .78 * sweep); ctx.stroke(); ctx.lineCap = "butt";
-      var n = String(s.headline || "3"), t = fit(ctx, n, r * 1.5, r * 1.3, Math.round(w * .34), 70, 800); ctx.font = "800 " + t.f + "px " + FONT; ctx.fillStyle = P.fg; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(n, cx, cy + 6);
-      ctx.textBaseline = "top"; var sub = s.sub || "days to go", sf = fit(ctx, sub, mw, h * .15, Math.round(w * .075), 34, 800); ctx.font = "800 " + sf.f + "px " + FONT; ctx.fillStyle = P.accent; var y = cy + r + 60;
-      sf.lines.forEach(function (ln, i) { ctx.fillText(ln, cx, y + i * sf.f * 1.15); }); ctx.textAlign = "left";
+      var n = String(s.headline || "3"), t = fit(ctx, n, r * 1.5, r * 1.25, Math.round(w * .3), 70, 800); setFit(ctx, t, 800);
+      ctx.fillStyle = P.fg; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(n, cx, cy + 4); track(ctx, 0);
+      ctx.textBaseline = "top";
+      var sub = s.sub || "days to go", sf = fit(ctx, sub, mw, foot - (cy + r) - w * .07, Math.round(w * .085), 34, 800);
+      setFit(ctx, sf, 800); ctx.fillStyle = P.accent;
+      var y = foot - sf.lines.length * sf.f * LH;
+      sf.lines.forEach(function (ln, i) { ctx.fillText(ln, cx, y + i * sf.f * LH); });
+      track(ctx, 0); ctx.textAlign = "left";
     },
+    // The quote sits on the paper itself. A white card on a paper ground was a sheet on a sheet.
     review: function (c) {
-      var ctx = c.ctx, s = c.s, P = c.P, w = c.w, h = c.h, m = c.m, mw = c.mw, cy = h * .5, ch = h * .4, cyy = cy - ch / 2;
-      ctx.save(); ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = 40; ctx.shadowOffsetY = 18; ctx.fillStyle = "#ffffff"; roundRect(ctx, m * .8, cyy, w - m * 1.6, ch, 44); ctx.fill(); ctx.restore();
-      ctx.font = Math.round(w * .075) + "px sans-serif"; ctx.fillStyle = "#f59e0b"; ctx.textBaseline = "top"; ctx.fillText("★★★★★", m * 1.4, cyy + 40);
-      var t = fit(ctx, s.headline || "", mw - 40, ch * .5, Math.round(w * .078), 30, 700); ctx.font = "700 " + t.f + "px " + FONT; var y = drawText(ctx, t.lines, m * 1.4, cyy + 40 + w * .11, t.f, "#1a1033", c.rev);
-      var nm = s.sub || "Happy customer"; ctx.fillStyle = P.accent; ctx.beginPath(); ctx.arc(m * 1.4 + 28, cyy + ch - 64, 28, 0, 7); ctx.fill(); ctx.fillStyle = P.on; ctx.font = "800 " + Math.round(w * .036) + "px " + FONT; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(nm.charAt(0).toUpperCase(), m * 1.4 + 28, cyy + ch - 62); ctx.textAlign = "left";
-      ctx.fillStyle = "#1a1033"; ctx.font = "700 " + Math.round(w * .036) + "px " + FONT; ctx.fillText(nm, m * 1.4 + 76, cyy + ch - 92); ctx.fillStyle = "#16a34a"; ctx.font = "600 " + Math.round(w * .028) + "px " + FONT; ctx.fillText("✔ Verified customer", m * 1.4 + 76, cyy + ch - 50);
+      var ctx = c.ctx, s = c.s, P = c.P, w = c.w, h = c.h, m = c.m, mw = c.mw, foot = c.foot;
+      // Stars are drawn only when the owner gave a rating, and the badge that used to read
+      // "✔ Verified customer" is gone: Debut verifies nothing, so it cannot say that it did.
+      var st = s.stars || "", nm = s.sub || "", top = c.zoneTop;
+      if (st) { ctx.font = Math.round(w * .07) + "px sans-serif"; ctx.fillStyle = "#f0a020"; ctx.textBaseline = "top"; ctx.fillText(st, m, top); top += w * .105; }
+      ctx.textBaseline = "top";
+      var t = fit(ctx, "“" + (s.headline || "") + "”", mw, foot - top - (nm ? w * .11 : 0), Math.round(w * .085), 30, 700);
+      setFit(ctx, t, 700); var y = drawText(ctx, t.lines, m, top, t.f, P.fg, c.rev);
+      if (nm) {
+        var ay = y + w * .045;
+        ctx.fillStyle = P.accent; ctx.beginPath(); ctx.arc(m + w * .026, ay + w * .026, w * .026, 0, 7); ctx.fill();
+        ctx.fillStyle = P.on; ctx.font = "700 " + Math.round(w * .03) + "px " + TEXT; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(nm.charAt(0).toUpperCase(), m + w * .026, ay + w * .027); ctx.textAlign = "left"; ctx.textBaseline = "top";
+        ctx.fillStyle = P.fg + "e6"; ctx.font = "500 " + Math.round(w * .034) + "px " + TEXT; ctx.fillText(nm, m + w * .07, ay + w * .009);
+      }
     },
     spotlight: function (c) {
-      var ctx = c.ctx, s = c.s, P = c.P, w = c.w, h = c.h, m = c.m, mw = c.mw, cx = w / 2, cy = h * .34, r = w * .27, hasImg = !!(s.img && s._im && s._im.complete), pa = partsOf(s);
-      ctx.fillStyle = P.accent + "33"; ctx.beginPath(); ctx.arc(cx, cy, r * 1.22, 0, 7); ctx.fill();
-      ctx.fillStyle = grad2(ctx, cx - r, cy - r, r * 2, r * 2, P.accent, P.accent2 || P.accent); ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fill();
-      ctx.font = Math.round(r * 1.1) + "px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#fff"; ctx.fillText(s.emoji || "🎁", cx, cy + 6);
-      ctx.textBaseline = "top"; var t = fit(ctx, s.headline || "", mw, h * .16, Math.round(w * .09), 36, 800); ctx.font = "800 " + t.f + "px " + FONT; ctx.fillStyle = P.fg; var y = cy + r * 1.22 + 36; t.lines.forEach(function (ln, i) { ctx.fillText(ln, cx, y + i * t.f * 1.12); }); y += t.lines.length * t.f * 1.12 + 22;
-      ctx.font = "700 " + Math.round(w * .036) + "px " + FONT; var chips = pa.slice(0, 4), tot = chips.reduce(function (a, x) { return a + ctx.measureText(x).width + 56; }, 0) + (chips.length - 1) * 14, x = cx - Math.min(tot, mw) / 2, row = 0;
-      chips.forEach(function (ch) { var cw = ctx.measureText(ch).width + 56; if (x + cw > w - m + 4) { x = m; row++; } ctx.fillStyle = P.fg + "24"; roundRect(ctx, x, y + row * w * .1, cw, w * .08, w * .04); ctx.fill(); ctx.fillStyle = P.fg; ctx.textAlign = "left"; ctx.fillText("✓ " + ch, x + 24, y + row * w * .1 + w * .02); x += cw + 14; });
-      ctx.textAlign = "left";
+      var ctx = c.ctx, s = c.s, P = c.P, w = c.w, h = c.h, m = c.m, mw = c.mw, foot = c.foot, pa = partsOf(s);
+      // The gift emoji in a circle is gone. The product's name is the subject, set across the split.
+      ctx.textBaseline = "top";
+      // The name fills the colour field, the facts stand on the ground below it: both halves of the
+      // split are doing something.
+      var t = fit(ctx, s.headline || "", mw, h * .22, Math.round(w * .135), 36, 800);
+      setFit(ctx, t, 800);
+      drawText(ctx, t.lines, m, h * .42 - w * .055 - t.lines.length * t.f * LH, t.f, P.on, c.rev);
+      var chips = pa.slice(0, 4), y = h * .42 + w * .06;
+      var rowH = chips.length ? Math.min(w * .11, (c.foot - y - (chips.length - 1) * w * .02) / chips.length) : 0;
+      ctx.font = "500 " + Math.round(Math.min(w * .038, rowH * .38)) + "px " + TEXT;
+      chips.forEach(function (ch, i) {
+        var cy2 = y + i * (rowH + w * .02);
+        ctx.fillStyle = P.fg + "16"; roundRect(ctx, m, cy2, mw, rowH, rowH / 2); ctx.fill();
+        ctx.fillStyle = P.accent; ctx.beginPath(); ctx.arc(m + rowH * .55, cy2 + rowH / 2, w * .008, 0, 7); ctx.fill();
+        var cf = fit(ctx, String(ch), mw - rowH * 1.6, rowH * .78, Math.round(Math.min(w * .038, rowH * .38)), 16, 500, TEXT, LHT);
+        ctx.font = "500 " + cf.f + "px " + TEXT;
+        drawText(ctx, cf.lines, m + rowH, cy2 + rowH / 2 - cf.lines.length * cf.f * LHT / 2, cf.f, P.fg, null, LHT);
+      });
     },
     poll: function (c) {
       var ctx = c.ctx, s = c.s, P = c.P, w = c.w, h = c.h, m = c.m, mw = c.mw, pa = partsOf(s), t = fit(ctx, s.headline || "Which one?", mw, h * .2, Math.round(w * .1), 38, 800);
-      ctx.font = "800 " + t.f + "px " + FONT; var y = drawText(ctx, t.lines, m, c.zoneTop, t.f, P.fg, c.rev) + 34, bh = h * .105;
-      [pa[0] || "Option A", pa[1] || "Option B"].forEach(function (o, i) { var yy = y + i * (bh + 22); ctx.fillStyle = i ? P.fg + "1f" : P.accent; roundRect(ctx, m, yy, mw, bh, bh / 2); ctx.fill(); ctx.fillStyle = i ? P.fg : P.on; ctx.font = "800 " + Math.round(w * .05) + "px " + FONT; ctx.textBaseline = "middle"; ctx.fillText((i ? "B  " : "A  ") + o.slice(0, 26), m + 44, yy + bh / 2 + 3); ctx.textBaseline = "top"; });
-      ctx.font = "700 " + Math.round(w * .034) + "px " + FONT; ctx.fillStyle = P.fg + "cc"; ctx.textAlign = "center"; ctx.fillText("Tap to vote 👆", w / 2, y + 2 * (bh + 22) + 14); ctx.textAlign = "left";
+      setFit(ctx, t, 800); var bh = h * .115, y = Math.max(drawText(ctx, t.lines, m, c.zoneTop, t.f, P.fg, c.rev) + w * .05, c.foot - w * .07 - 2 * bh - w * .022);
+      [pa[0] || "Option A", pa[1] || "Option B"].forEach(function (o, i) { var yy = y + i * (bh + w * .022); ctx.fillStyle = i ? P.fg + "1f" : P.accent; roundRect(ctx, m, yy, mw, bh, bh / 2); ctx.fill(); ctx.fillStyle = i ? P.fg : P.on; ctx.font = "800 " + Math.round(w * .05) + "px " + FONT; ctx.textBaseline = "middle"; ctx.fillText((i ? "B  " : "A  ") + o.slice(0, 26), m + 44, yy + bh / 2 + 3); ctx.textBaseline = "top"; });
+      ctx.font = "500 " + Math.round(w * .032) + "px " + TEXT; ctx.fillStyle = P.fg + "aa"; ctx.textAlign = "center"; ctx.fillText("Tap to vote", w / 2, y + 2 * (bh + w * .022) + w * .012); ctx.textAlign = "left";
     },
     bold: function (c) {
       var ctx = c.ctx, s = c.s, P = c.P, w = c.w, h = c.h, m = c.m, mw = c.mw, words = String(s.headline || "").toUpperCase().split(/\s+/).filter(Boolean).slice(0, 6), n = words.length || 1, y = h * .5 - (Math.min(w * .26, h / (n + 1.5)) * n * 1.02) / 2 - h * .02;
@@ -149,62 +381,111 @@
       ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillStyle = P.on; var hd = countTo(s.headline || "20% OFF", c.p, c.live), t = fit(ctx, hd, mw - 100, bh * .3, Math.round(w * .2), 50, 800); ctx.font = "800 " + t.f + "px " + FONT; ctx.fillText(hd, w / 2, by + bh * .1);
       ctx.font = "600 " + Math.round(w * .04) + "px " + FONT; ctx.fillText((pa[2] || "On your first order").slice(0, 40), w / 2, by + bh * .1 + t.f * 1.15 + 6);
       var code = pa[0] || "CODE20", cw = Math.min(mw - 120, w * .5); ctx.setLineDash([12, 8]); ctx.strokeStyle = P.on; ctx.lineWidth = 5; roundRect(ctx, w / 2 - cw / 2, by + bh * .58, cw, bh * .2, 22); ctx.stroke(); ctx.setLineDash([]);
-      ctx.font = "800 " + Math.round(w * .06) + "px " + FONT; ctx.fillText(code.replace(/^code:\s*/i, "").toUpperCase(), w / 2, by + bh * .58 + bh * .2 / 2 - w * .03); ctx.font = "600 " + Math.round(w * .032) + "px " + FONT; ctx.fillText(pa[1] || "Valid this week", w / 2, by + bh * .84); ctx.textAlign = "left";
+      var ctext = code.replace(/^code:\s*/i, "").toUpperCase();
+      var ct = fit(ctx, ctext, cw - 40, bh * .16, Math.round(w * .06), 20, 800); setFit(ctx, ct, 800);
+      ctx.fillText(ctext, w / 2, by + bh * .58 + bh * .2 / 2 - ct.f * .58); track(ctx, 0); ctx.font = "600 " + Math.round(w * .032) + "px " + FONT; ctx.fillText(pa[1] || "Valid this week", w / 2, by + bh * .84); ctx.textAlign = "left";
     },
     menu: function (c) {
       var ctx = c.ctx, s = c.s, P = c.P, w = c.w, h = c.h, m = c.m, mw = c.mw, rows = partsOf(s).slice(0, 6), t = fit(ctx, s.headline || "Menu", mw, h * .16, Math.round(w * .1), 38, 800);
       ctx.font = "800 " + t.f + "px " + FONT; var y = drawText(ctx, t.lines, m, c.zoneTop - h * .02, t.f, P.fg, c.rev) + 8; ctx.fillStyle = P.accent; ctx.fillRect(m, y, w * .14, 8); y += 44;
-      var fs = Math.round(w * .054), step = Math.min(w * .15, (h * .62 - (y - c.zoneTop)) / Math.max(rows.length, 1));
+      var step = (c.foot - y) / Math.max(rows.length, 1), fs = Math.round(Math.min(w * .058, step * .62));
       rows.forEach(function (r, i) { var a = kv(r), yy = y + i * step; ctx.font = "700 " + fs + "px " + FONT; ctx.fillStyle = P.fg; ctx.textBaseline = "top"; ctx.fillText(a[0].slice(0, 28), m, yy); var pw = 0; if (a[1]) { ctx.fillStyle = P.accent; ctx.textAlign = "right"; ctx.fillText(a[1], m + mw, yy); pw = ctx.measureText(a[1]).width; ctx.textAlign = "left"; ctx.font = "700 " + fs + "px " + FONT; }
         var nw = ctx.measureText(a[0].slice(0, 28)).width; ctx.setLineDash([3, 9]); ctx.strokeStyle = P.fg + "66"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(m + nw + 16, yy + fs * .85); ctx.lineTo(m + mw - pw - 16, yy + fs * .85); ctx.stroke(); ctx.setLineDash([]); });
     },
     timeline: function (c) {
       var ctx = c.ctx, s = c.s, P = c.P, w = c.w, h = c.h, m = c.m, mw = c.mw, rows = partsOf(s).slice(0, 5), t = fit(ctx, s.headline || "How it works", mw, h * .14, Math.round(w * .09), 36, 800);
-      ctx.font = "800 " + t.f + "px " + FONT; var y = drawText(ctx, t.lines, m, c.zoneTop - h * .02, t.f, P.fg, c.rev) + 36, step = Math.min(w * .17, (h * .66 - (y - c.zoneTop)) / Math.max(rows.length, 1)), x = m + 36;
+      ctx.font = "800 " + t.f + "px " + FONT; var y = drawText(ctx, t.lines, m, c.zoneTop - h * .02, t.f, P.fg, c.rev) + w * .045, step = (c.foot - y) / Math.max(rows.length, 1), x = m + 36;
       ctx.strokeStyle = P.accent + "88"; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(x, y + 30); ctx.lineTo(x, y + step * (rows.length - 1) + 30); ctx.stroke();
       rows.forEach(function (r, i) { var yy = y + i * step; ctx.fillStyle = P.accent; ctx.beginPath(); ctx.arc(x, yy + 30, 34, 0, 7); ctx.fill(); ctx.fillStyle = P.on; ctx.font = "800 " + Math.round(w * .045) + "px " + FONT; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(String(i + 1), x, yy + 33); ctx.textAlign = "left"; ctx.textBaseline = "top";
         ctx.fillStyle = P.fg; ctx.font = "700 " + Math.round(w * .046) + "px " + FONT; drawText(ctx, wrap(ctx, r, mw - 120).slice(0, 2), x + 62, yy + 8, w * .046, P.fg, null); });
     },
     stat3: function (c) {
       var ctx = c.ctx, s = c.s, P = c.P, w = c.w, h = c.h, m = c.m, mw = c.mw, rows = partsOf(s).slice(0, 3), t = fit(ctx, s.headline || "In numbers", mw, h * .14, Math.round(w * .085), 36, 800);
-      ctx.font = "800 " + t.f + "px " + FONT; var y = drawText(ctx, t.lines, m, c.zoneTop - h * .02, t.f, P.fg, c.rev) + 28, bh = Math.min(h * .17, (h * .62 - (y - c.zoneTop)) / Math.max(rows.length, 1) - 18);
-      rows.forEach(function (r, i) { var sp = r.split(/\s+/), val = countTo(sp[0], c.p, c.live), lab = sp.slice(1).join(" "), yy = y + i * (bh + 18); ctx.fillStyle = i % 2 ? P.fg + "1c" : P.accent; roundRect(ctx, m, yy, mw, bh, 34); ctx.fill();
+      setFit(ctx, t, 800); var y = drawText(ctx, t.lines, m, c.zoneTop - h * .02, t.f, P.fg, c.rev) + w * .045, gap = w * .022, bh = (c.foot - y - gap * (rows.length - 1)) / Math.max(rows.length, 1);
+      rows.forEach(function (r, i) { var sp = r.split(/\s+/), val = countTo(sp[0], c.p, c.live), lab = sp.slice(1).join(" "), yy = y + i * (bh + gap); ctx.fillStyle = i % 2 ? P.fg + "1c" : P.accent; roundRect(ctx, m, yy, mw, bh, 34); ctx.fill();
         ctx.fillStyle = i % 2 ? P.accent : P.on; ctx.font = "800 " + Math.round(bh * .56) + "px " + FONT; ctx.textBaseline = "middle"; ctx.fillText(val, m + 36, yy + bh / 2 + 3); var vw = ctx.measureText(val).width;
-        ctx.fillStyle = i % 2 ? P.fg : P.on; ctx.font = "600 " + Math.round(w * .04) + "px " + FONT; ctx.fillText(lab.slice(0, 22), m + 36 + vw + 28, yy + bh / 2 + 3); ctx.textBaseline = "top"; });
+        ctx.fillStyle = i % 2 ? P.fg : P.on; ctx.font = "500 " + Math.round(w * .038) + "px " + TEXT; ctx.fillText(lab.slice(0, 22), m + 36 + vw + 28, yy + bh / 2 + 3); ctx.textBaseline = "top"; });
     },
     event: function (c) {
-      var ctx = c.ctx, s = c.s, P = c.P, w = c.w, h = c.h, m = c.m, mw = c.mw, pa = partsOf(s), bs = w * .36, by = c.zoneTop - h * .01;
-      ctx.fillStyle = "#ffffff"; roundRect(ctx, m, by, bs, bs, 40); ctx.fill(); ctx.fillStyle = P.accent; ctx.save(); ctx.beginPath(); roundRect(ctx, m, by, bs, bs * .3, 40); ctx.clip(); ctx.fillRect(m, by, bs, bs * .3); ctx.restore();
-      var dt = (pa[0] || "Sat 25").split(/\s+/); ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = P.on; ctx.font = "800 " + Math.round(bs * .15) + "px " + FONT; ctx.fillText((dt.slice(0, -1).join(" ") || "SAT").toUpperCase(), m + bs / 2, by + bs * .15); ctx.fillStyle = "#1a1033"; ctx.font = "800 " + Math.round(bs * .44) + "px " + FONT; ctx.fillText(dt[dt.length - 1] || "25", m + bs / 2, by + bs * .64); ctx.textAlign = "left"; ctx.textBaseline = "top";
-      var t = fit(ctx, s.headline || "You are invited", mw, h * .26, Math.round(w * .11), 40, 800); ctx.font = "800 " + t.f + "px " + FONT; var y = drawText(ctx, t.lines, m, by + bs + 44, t.f, P.fg, c.rev) + 26;
-      [["🕒", pa[1] || "7 PM onwards"], ["📍", pa[2] || "Your venue here"]].forEach(function (r, i) { ctx.fillStyle = P.fg + "22"; roundRect(ctx, m, y + i * w * .125, mw, w * .1, w * .05); ctx.fill(); ctx.fillStyle = P.fg; ctx.font = "600 " + Math.round(w * .042) + "px " + FONT; ctx.fillText(r[0] + "  " + r[1].slice(0, 34), m + 30, y + i * w * .125 + w * .027); });
+      var ctx = c.ctx, s = c.s, P = c.P, w = c.w, h = c.h, m = c.m, mw = c.mw, foot = c.foot, pa = partsOf(s);
+      // The date card used to assume the first part was a short date like "Sat 25". Given a whole
+      // line - "Hauz Khas, 2 to 8pm, 9 November" - it set everything but the last word across the
+      // card at display size, straight off both edges. Only something date-shaped goes in the card
+      // now, and it is fitted to the card rather than trusted to be short.
+      var bs = w * .3, by = h * .13;
+      var dm = String(pa[0] || "").match(/^\s*([A-Za-z]{3,9})?\.?,?\s*(\d{1,2})\s*$/);
+      var dow = dm && dm[1] ? dm[1].slice(0, 3) : "", day = dm ? dm[2] : "";
+      if (day) {
+        ctx.fillStyle = "#ffffff"; roundRect(ctx, m, by, bs, bs, 28); ctx.fill();
+        ctx.save(); ctx.beginPath(); roundRect(ctx, m, by, bs, bs, 28); ctx.clip(); ctx.fillStyle = P.accent; ctx.fillRect(m, by, bs, bs * .3); ctx.restore();
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        if (dow) { ctx.fillStyle = P.on; ctx.font = "700 " + Math.round(bs * .13) + "px " + TEXT; ctx.fillText(dow, m + bs / 2, by + bs * .15); }
+        var td = fit(ctx, day, bs * .76, bs * .5, Math.round(bs * .46), 24, 800); setFit(ctx, td, 800);
+        ctx.fillStyle = "#1a1033"; ctx.fillText(day, m + bs / 2, by + bs * .64); track(ctx, 0);
+        ctx.textAlign = "left"; ctx.textBaseline = "top";
+      }
+      var erows = [pa[1], pa[2]].filter(Boolean); if (!erows.length) erows = [pa[0]].filter(Boolean);
+      var erh = w * .095, erowsH = erows.length ? erows.length * erh + (erows.length - 1) * w * .022 + w * .05 : 0;
+      var t = fit(ctx, s.headline || "You are invited", mw, h * .26, Math.round(w * .12), 40, 800);
+      setFit(ctx, t, 800);
+      var y = drawText(ctx, t.lines, m, foot - erowsH - t.lines.length * t.f * LH, t.f, P.fg, c.rev) + w * .05;
+      ctx.font = "500 " + Math.round(w * .036) + "px " + TEXT;
+      erows.forEach(function (r, i) {
+        var yy = y + i * (erh + w * .022);
+        ctx.fillStyle = P.fg + "16"; roundRect(ctx, m, yy, mw, erh, erh / 2); ctx.fill();
+        ctx.fillStyle = P.accent; ctx.beginPath(); ctx.arc(m + erh * .55, yy + erh / 2, w * .008, 0, 7); ctx.fill();
+        ctx.fillStyle = P.fg; ctx.fillText(String(r).slice(0, 40), m + erh, yy + erh / 2 - w * .022);
+      });
     },
     ribbon: function (c) {
       var ctx = c.ctx, s = c.s, P = c.P, w = c.w, h = c.h, m = c.m, mw = c.mw, pa = partsOf(s), tag = (pa[1] || "NEW").toUpperCase().slice(0, 12);
-      var t = fit(ctx, s.headline || "", mw, h * .36, Math.round(w * .15), 46, 800); ctx.font = "800 " + t.f + "px " + FONT; var y = drawText(ctx, t.lines, m, h * .5 - (t.lines.length * t.f * 1.12) / 2 + h * .03, t.f, P.fg, c.rev);
-      if (pa[0]) { ctx.font = "500 " + Math.round(w * .042) + "px " + FONT; drawText(ctx, wrap(ctx, pa[0], mw), m, y + 22, w * .042, P.fg + "dd", null); }
+      var t = fit(ctx, s.headline || "", mw, h * .4, Math.round(w * .16), 46, 800);
+      ctx.font = "400 " + Math.round(w * .04) + "px " + TEXT;
+      var sH = pa[0] ? wrap(ctx, pa[0], mw).length * w * .04 * LHT + w * .035 : 0;
+      setFit(ctx, t, 800);
+      var y = drawText(ctx, t.lines, m, c.foot - sH - t.lines.length * t.f * LH, t.f, P.fg, c.rev);
+      if (pa[0]) body(ctx, pa[0], m, y + w * .035, mw, w * .04, P.fg + "e6");
       ctx.save(); ctx.translate(w * .78, h * .15); ctx.rotate(Math.PI / 4); ctx.fillStyle = P.accent; ctx.shadowColor = "rgba(0,0,0,.3)"; ctx.shadowBlur = 20; ctx.fillRect(-w * .36, -w * .06, w * .72, w * .12); ctx.shadowBlur = 0; ctx.fillStyle = P.on; ctx.font = "800 " + Math.round(w * .06) + "px " + FONT; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(tag, 0, 3); ctx.restore(); ctx.textAlign = "left"; ctx.textBaseline = "top";
     },
     collage: function (c) {
-      var ctx = c.ctx, s = c.s, P = c.P, w = c.w, h = c.h, m = c.m, mw = c.mw, rows = partsOf(s).slice(0, 4), em = ["✨", "🔥", "💛", "🎁"], t = fit(ctx, s.headline || "Our picks", mw, h * .14, Math.round(w * .09), 36, 800);
-      ctx.font = "800 " + t.f + "px " + FONT; var y = drawText(ctx, t.lines, m, c.zoneTop - h * .02, t.f, P.fg, c.rev) + 30, g = 22, tw = (mw - g) / 2, th = Math.min(tw * 1.05, (h * .64 - (y - c.zoneTop) - g) / 2);
-      for (var i = 0; i < 4; i++) { var x = m + (i % 2) * (tw + g), yy = y + Math.floor(i / 2) * (th + g); ctx.fillStyle = i === 0 || i === 3 ? P.accent : P.fg + "1f"; roundRect(ctx, x, yy, tw, th, 36); ctx.fill();
-        ctx.font = Math.round(th * .42) + "px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#fff"; ctx.fillText(em[i], x + tw / 2, yy + th * .4);
-        ctx.font = "700 " + Math.round(w * .036) + "px " + FONT; ctx.fillStyle = i === 0 || i === 3 ? P.on : P.fg; ctx.fillText((rows[i] || "").slice(0, 18), x + tw / 2, yy + th * .82); ctx.textAlign = "left"; ctx.textBaseline = "top"; }
+      var ctx = c.ctx, s = c.s, P = c.P, w = c.w, h = c.h, m = c.m, mw = c.mw, rows = partsOf(s).slice(0, 4);
+      var t = fit(ctx, s.headline || "Our picks", mw, h * .14, Math.round(w * .09), 36, 800);
+      setFit(ctx, t, 800);
+      // The four tiles used to carry a sparkle, a flame, a heart and a gift - stock emoji standing in
+      // for pictures of the things being sold. They are numbered now, and the tiles fill the sheet.
+      var y = drawText(ctx, t.lines, m, c.zoneTop - h * .02, t.f, P.fg, c.rev) + w * .04;
+      // Only the picks that exist get a tile. A fourth empty square read as a picture that failed to
+      // load. Three picks give a full-width tile on the bottom row rather than a hole beside it.
+      var g = w * .022, n = Math.max(1, rows.length), nrow = n <= 2 ? 1 : 2;
+      var th = (c.foot - y - (nrow - 1) * g) / nrow;
+      for (var i = 0; i < n; i++) {
+        var last = (n === 3 && i === 2) || (n === 1);
+        var tw = last ? mw : (mw - g) / 2;
+        var x = last ? m : m + (i % 2) * ((mw - g) / 2 + g);
+        var yy = y + (n <= 2 ? 0 : Math.floor(i / 2) * (th + g)), hot = i === 0 || i === 3;
+        ctx.fillStyle = hot ? P.accent : P.soft; roundRect(ctx, x, yy, tw, th, 28); ctx.fill();
+        ctx.fillStyle = (hot ? P.on : P.fg) + "59"; ctx.font = "800 " + Math.round(th * .3) + "px " + FONT;
+        ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.fillText(String(i + 1), x + w * .035, yy + w * .028);
+        var tl = fit(ctx, rows[i] || "", tw - w * .07, th * .4, Math.round(w * .05), 22, 700, TEXT, LHT);
+        ctx.font = "700 " + tl.f + "px " + TEXT;
+        drawText(ctx, tl.lines, x + w * .035, yy + th - w * .03 - tl.lines.length * tl.f * LHT, tl.f, hot ? P.on : P.fg, null, LHT);
+      }
     },
     magazine: function (c) {
       var ctx = c.ctx, s = c.s, P = c.P, w = c.w, h = c.h, m = c.m, mw = c.mw, pa = partsOf(s), words = String(s.headline || "").split(/\s+/), last = words.pop() || "", head = words.join(" ");
-      ctx.fillStyle = P.fg; ctx.fillRect(m, c.zoneTop - h * .02, mw, 4); ctx.font = "700 " + Math.round(w * .03) + "px " + FONT; ctx.fillText((C.brand || "").toUpperCase() + "  ·  THE EDIT", m, c.zoneTop + 14);
-      var t = fit(ctx, head, mw, h * .28, Math.round(w * .16), 50, 800); ctx.font = "800 " + t.f + "px " + FONT; var y = drawText(ctx, t.lines, m, c.zoneTop + h * .06, t.f, P.fg, c.rev);
+      // The tracked-out capitals that read "BRAND · THE EDIT" are gone. The brand is already named in
+      // the bar above, and the rule does the work the label was pretending to do.
+      ctx.fillStyle = P.fg; ctx.fillRect(m, c.zoneTop - h * .02, mw, 4);
+      var t = fit(ctx, head, mw, h * .3, Math.round(w * .16), 50, 800); setFit(ctx, t, 800); var y = drawText(ctx, t.lines, m, c.zoneTop + h * .05, t.f, P.fg, c.rev);
       var f2 = Math.round(w * .26); ctx.font = "italic 800 " + f2 + "px " + FONT; while (ctx.measureText(last).width > mw && f2 > 50) { f2 -= 6; ctx.font = "italic 800 " + f2 + "px " + FONT; } ctx.fillStyle = P.accent; ctx.fillText(last, m, y - 6);
-      ctx.fillStyle = P.fg; ctx.fillRect(m, y + f2 * 1.15, mw, 4); if (pa[0]) { ctx.font = "500 " + Math.round(w * .04) + "px " + FONT; drawText(ctx, wrap(ctx, pa[0], mw * .62), m, y + f2 * 1.15 + 26, w * .04, P.fg + "dd", null); }
+      ctx.fillStyle = P.fg; ctx.fillRect(m, y + f2 * 1.15, mw, 4); if (pa[0]) body(ctx, pa[0], m, y + f2 * 1.15 + w * .03, mw * .62, w * .038, P.fg + "e6");
       if (pa[1]) { ctx.save(); ctx.translate(w - m - w * .1, y + f2 * 1.15 + w * .12); ctx.rotate(-.2); ctx.fillStyle = P.accent; ctx.beginPath(); ctx.arc(0, 0, w * .11, 0, 7); ctx.fill(); ctx.fillStyle = P.on; ctx.font = "800 " + Math.round(w * .036) + "px " + FONT; ctx.textAlign = "center"; ctx.textBaseline = "middle"; wrap(ctx, pa[1], w * .17).slice(0, 3).forEach(function (ln, i, a) { ctx.fillText(ln, 0, (i - (a.length - 1) / 2) * w * .042); }); ctx.restore(); ctx.textAlign = "left"; ctx.textBaseline = "top"; }
     },
     versus: function (c) {
       var ctx = c.ctx, s = c.s, P = c.P, w = c.w, h = c.h, m = c.m, mw = c.mw, pa = partsOf(s), t = fit(ctx, s.headline || "This vs that", mw, h * .14, Math.round(w * .085), 36, 800);
-      ctx.font = "800 " + t.f + "px " + FONT; var y = drawText(ctx, t.lines, m, c.zoneTop - h * .02, t.f, P.fg, c.rev) + 30, bh = h * .46, cw = (mw - 20) / 2;
-      [[pa[0] || "Option A", P.fg + "1f", P.fg, "A"], [pa[1] || "Option B", P.accent, P.on, "B"]].forEach(function (col, i) { var x = m + i * (cw + 20); ctx.fillStyle = col[1]; roundRect(ctx, x, y, cw, bh, 40); ctx.fill(); ctx.fillStyle = col[2]; ctx.globalAlpha = .22; ctx.font = "800 " + Math.round(cw * .8) + "px " + FONT; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(col[3], x + cw / 2, y + bh * .42); ctx.globalAlpha = 1;
-        ctx.font = "800 " + Math.round(w * .052) + "px " + FONT; var ls = wrap(ctx, col[0], cw - 50).slice(0, 4); ctx.textBaseline = "top"; ls.forEach(function (ln, k) { ctx.fillText(ln, x + cw / 2, y + bh * .62 + k * w * .06 - (ls.length > 2 ? w * .05 : 0)); }); ctx.textAlign = "left"; });
+      setFit(ctx, t, 800); var y = drawText(ctx, t.lines, m, c.zoneTop - h * .02, t.f, P.fg, c.rev) + w * .045, bh = c.foot - y, cw = (mw - 20) / 2;
+      [[pa[0] || "Option A", P.fg + "1f", P.fg, "A"], [pa[1] || "Option B", P.accent, P.on, "B"]].forEach(function (col, i) { var x = m + i * (cw + 20); ctx.fillStyle = col[1]; roundRect(ctx, x, y, cw, bh, 40); ctx.fill(); ctx.fillStyle = col[2]; ctx.globalAlpha = .18; ctx.font = "800 " + Math.round(cw * .55) + "px " + FONT; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(col[3], x + cw / 2, y + bh * .3); ctx.globalAlpha = 1;
+        ctx.font = "700 " + Math.round(w * .048) + "px " + TEXT; var ls = wrap(ctx, col[0], cw - 50).slice(0, 4); ctx.textBaseline = "top"; ls.forEach(function (ln, k) { ctx.fillText(ln, x + cw / 2, y + bh * .58 + k * w * .058); }); ctx.textAlign = "left"; });
       ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(w / 2, y + bh / 2, 46, 0, 7); ctx.fill(); ctx.fillStyle = "#1a1033"; ctx.font = "800 " + Math.round(w * .044) + "px " + FONT; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("VS", w / 2, y + bh / 2 + 2); ctx.textAlign = "left"; ctx.textBaseline = "top";
     }
   };
@@ -212,22 +493,29 @@
   function render(ctx, s, w, h, o) {
     o = o || {}; var P = palette(s), m = Math.round(w * .085), mw = w - m * 2, p = o.p == null ? 1 : o.p, anim = o.anim || "pop", idx = o.idx || 0, total = o.total || 1;
     ctx.save(); ctx.clearRect(0, 0, w, h);
-    if (P.bg2) { var bgG = ctx.createLinearGradient(0, 0, w * .7, h); bgG.addColorStop(0, P.bg); bgG.addColorStop(1, P.bg2); ctx.fillStyle = bgG; } else ctx.fillStyle = P.bg;
     var live = o.t != null, kb = live ? 1 + .07 * clamp01(o.t / (o.T || 3)) : 1;
+    var gk = GROUND[s.layout] || "ink";
+    P = groundPalette(P, gk);
+    // The ground, which used to be one gradient plus a glow plus a big circle on all twenty-six
+    // templates. That is why they read as one design recoloured. Each family now gets its own.
+    if (gk === "paper" || gk === "ink") ctx.fillStyle = P.bg;
+    else { var bgG = ctx.createLinearGradient(0, 0, w * .7, h); bgG.addColorStop(0, P.bg); bgG.addColorStop(1, P.bg2 || P.bg); ctx.fillStyle = bgG; }
     if (live) { ctx.save(); ctx.translate(w / 2, h / 2); ctx.scale(kb, kb); ctx.translate(-w / 2, -h / 2); ctx.fillRect(-w * .1, -h * .1, w * 1.2, h * 1.2); } else ctx.fillRect(0, 0, w, h);
-    if (P.motif) { if (live) { ctx.save(); ctx.translate(Math.sin(o.t * .9 + idx) * w * .015, Math.cos(o.t * .7 + idx) * h * .012 - o.t * h * .006); } motif(ctx, w, h, P, idx); if (live) ctx.restore(); }
+    if (P.motif && gk !== "paper") { ctx.save(); ctx.globalAlpha = gk === "ink" ? .55 : 1; if (live) ctx.translate(Math.sin(o.t * .9 + idx) * w * .015, Math.cos(o.t * .7 + idx) * h * .012 - o.t * h * .006); motif(ctx, w, h, P, idx); ctx.restore(); }
     if (live) ctx.restore();
-    var g = ctx.createRadialGradient(w * .85, h * .12, 10, w * .85, h * .12, w * .8); g.addColorStop(0, P.accent + "55"); g.addColorStop(1, P.accent + "00"); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = P.soft; ctx.beginPath(); ctx.arc(w * .08, h * .96, w * .32, 0, 7); ctx.fill();
+    if (gk === "duo") { ctx.fillStyle = P.accent; ctx.fillRect(0, 0, w, Math.round(h * .42)); }
+    if (gk === "band") { ctx.fillStyle = P.accent; ctx.fillRect(0, Math.round(h * .22), w, Math.round(h * .56)); }
+    if (gk === "paper") { ctx.fillStyle = P.accent; ctx.fillRect(0, 0, w, Math.round(h * .012)); }
     var im = imgOf(s);
     if (im && im.complete && im.naturalWidth) { var k = Math.max(w / im.naturalWidth, h / im.naturalHeight), iw = im.naturalWidth * k, ih = im.naturalHeight * k; ctx.drawImage(im, (w - iw) / 2, (h - ih) / 2, iw, ih); ctx.fillStyle = "rgba(0,0,0,.52)"; ctx.fillRect(0, 0, w, h); P = { bg: P.bg, fg: "#ffffff", accent: P.accent, soft: P.soft, on: P.on }; }
-    /* brand bar */
-    ctx.font = "700 " + Math.round(w * .033) + "px " + FONT; ctx.textBaseline = "top"; ctx.fillStyle = P.fg;
+    /* brand bar - the name is a label, not a headline, so it is set in the reading face */
+    var onBand = gk === "duo" && !(im && im.complete && im.naturalWidth), bfg = onBand ? P.on : P.fg;
+    ctx.font = "500 " + Math.round(w * .029) + "px " + TEXT; ctx.textBaseline = "top"; ctx.fillStyle = bfg;
     var bx = m, by = Math.round(h * (o.safe ? .09 : .05));
     if (logo && !S.noLogo && logo.complete && logo.naturalWidth) { var lh = Math.round(w * .06); try { ctx.drawImage(logo, bx, by - 6, lh * logo.naturalWidth / logo.naturalHeight, lh); bx += lh * logo.naturalWidth / logo.naturalHeight + 14; } catch (e) { S.noLogo = true; } }
-    else { ctx.fillStyle = P.accent; ctx.beginPath(); ctx.arc(bx + 12, by + Math.round(w * .017), 12, 0, 7); ctx.fill(); bx += 34; }
-    ctx.fillStyle = P.fg; ctx.fillText(C.brand, bx, by);
-    if (total > 1) { ctx.textAlign = "right"; ctx.globalAlpha = .7; ctx.fillText((idx + 1) + " / " + total, w - m, by); ctx.globalAlpha = 1; ctx.textAlign = "left"; }
+    else { ctx.fillStyle = onBand ? P.on : P.accent; ctx.beginPath(); ctx.arc(bx + 9, by + Math.round(w * .015), 9, 0, 7); ctx.fill(); bx += 28; }
+    ctx.fillStyle = bfg; ctx.fillText(C.brand, bx, by);
+    if (total > 1) { ctx.textAlign = "right"; ctx.globalAlpha = .65; ctx.fillText((idx + 1) + "/" + total, w - m, by); ctx.globalAlpha = 1; ctx.textAlign = "left"; }
     /* animated content block */
     var e = 1 - Math.pow(1 - Math.min(1, p), 3), ob = e + (anim === "pop" ? .0 : 0);
     ctx.save(); ctx.globalAlpha = Math.min(1, p * 2.2);
@@ -240,54 +528,115 @@
     if (anim === "wipe") { ctx.beginPath(); ctx.rect(0, 0, w * Math.min(1, e * 1.05), h); ctx.clip(); }
     var rev = anim === "type" ? Math.min(1, p * 1.25) : null, top = Math.round(h * .24), L = s.layout || "step", head = s.headline || "", sub = s.sub || "";
     var zoneTop = o.safe ? h * .2 : h * .17, zoneH = h * (o.safe ? .5 : .62);
+    // The foot of the usable frame. Layouts that used to start at the top and stop wherever the
+    // words ran out now finish here instead, so the bottom half is no longer empty gradient.
+    var foot = h * (o.safe ? .8 : .88);
     if (L === "cover") {
-      var t = fit(ctx, head, mw, zoneH * .62, Math.round(w * .13), 44, 800); ctx.font = "800 " + t.f + "px " + FONT;
-      var y = drawText(ctx, t.lines, m, h * .5 - (t.lines.length * t.f * 1.12) / 2 - h * .04, t.f, P.fg, rev);
-      ctx.fillStyle = P.accent; ctx.fillRect(m, y + 24, w * .16, 10);
-      if (sub) { ctx.font = "500 " + Math.round(w * .036) + "px " + FONT; drawText(ctx, wrap(ctx, sub, mw), m, y + 56, w * .036, P.fg + "cc", null); }
+      // Headline sits on the lower half, under the colour field, with the air above it.
+      var t = fit(ctx, head, mw, zoneH * .6, Math.round(w * .155), 44, 800);
+      ctx.font = "400 " + Math.round(w * .034) + "px " + TEXT;
+      var subH = sub ? wrap(ctx, sub, mw * .8).length * w * .034 * LHT + w * .05 : 0;
+      setFit(ctx, t, 800);   // after the sub is measured, or the headline draws in the reading face
+      var y = drawText(ctx, t.lines, m, foot - subH - t.lines.length * t.f * LH, t.f, P.fg, rev);
+      if (sub) { ctx.fillStyle = P.accent; ctx.fillRect(m, y + w * .025, w * .1, 6); body(ctx, sub, m, y + w * .05, mw * .8, w * .034, P.fg + "e6"); }
     } else if (L === "step" || L === "tip") {
-      var nm = s.num != null ? String(s.num) : (L === "tip" ? "★" : "✓"), d = Math.round(w * .17);
-      ctx.fillStyle = P.accent; ctx.beginPath(); ctx.arc(m + d / 2, zoneTop + d / 2, d / 2, 0, 7); ctx.fill();
-      ctx.font = "800 " + Math.round(d * .55) + "px " + FONT; ctx.fillStyle = P.on; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(nm, m + d / 2, zoneTop + d / 2 + 4); ctx.textAlign = "left";
-      var t2 = fit(ctx, head, mw, zoneH * .36, Math.round(w * .095), 40, 800); ctx.font = "800 " + t2.f + "px " + FONT; var y2 = drawText(ctx, t2.lines, m, zoneTop + d + 40, t2.f, P.fg, rev);
-      if (sub) { ctx.font = "500 " + Math.round(w * .04) + "px " + FONT; drawText(ctx, wrap(ctx, sub, mw), m, y2 + 26, w * .04, P.fg + "dd", null); }
+      var nm = s.num != null ? String(s.num) : (L === "tip" ? "★" : "✓"), d = Math.round(w * .15);
+      var t2 = fit(ctx, head, mw, zoneH * .46, Math.round(w * .135), 40, 800);
+      ctx.font = "400 " + Math.round(w * .036) + "px " + TEXT;
+      var sH = sub ? wrap(ctx, sub, mw * .88).length * w * .036 * LHT + w * .035 : 0;
+      var blockH = d + w * .055 + t2.lines.length * t2.f * LH + sH, y0 = Math.max(zoneTop, foot - blockH);
+      ctx.fillStyle = P.accent; ctx.beginPath(); ctx.arc(m + d / 2, y0 + d / 2, d / 2, 0, 7); ctx.fill();
+      ctx.font = "800 " + Math.round(d * .52) + "px " + FONT; ctx.fillStyle = P.on; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(nm, m + d / 2, y0 + d / 2 + 3); ctx.textAlign = "left"; ctx.textBaseline = "top";
+      setFit(ctx, t2, 800); var y2 = drawText(ctx, t2.lines, m, y0 + d + w * .055, t2.f, P.fg, rev);
+      if (sub) body(ctx, sub, m, y2 + w * .035, mw * .88, w * .036, P.fg + "e6");
     } else if (L === "quote") {
-      ctx.font = "800 " + Math.round(w * .3) + "px " + FONT; ctx.fillStyle = P.accent; ctx.textBaseline = "top"; ctx.fillText("“", m - 10, zoneTop - w * .06);
-      var t3 = fit(ctx, head, mw, zoneH * .5, Math.round(w * .082), 38, 700); ctx.font = "700 " + t3.f + "px " + FONT; var y3 = drawText(ctx, t3.lines, m, zoneTop + w * .2, t3.f, P.fg, rev);
-      if (sub) { ctx.font = "600 " + Math.round(w * .035) + "px " + FONT; ctx.fillStyle = P.accent; ctx.fillText("— " + sub, m, y3 + 30); }
+      // The review is the subject, so it is set large, low on the sheet, with the mark as a mark
+      // rather than a decoration floating in the corner.
+      var t3 = fit(ctx, "“" + head + "”", mw, zoneH * .72, Math.round(w * .105), 38, 700);
+      var y3b = foot - w * .09 - t3.lines.length * t3.f * LH;
+      setFit(ctx, t3, 700); var y3 = drawText(ctx, t3.lines, m, y3b, t3.f, P.fg, rev);
+      if (sub) { ctx.font = "500 " + Math.round(w * .032) + "px " + TEXT; ctx.fillStyle = P.accent; ctx.fillText("— " + sub, m, y3 + w * .035); }
     } else if (L === "list") {
-      var t4 = fit(ctx, head, mw, zoneH * .22, Math.round(w * .085), 38, 800); ctx.font = "800 " + t4.f + "px " + FONT; var y4 = drawText(ctx, t4.lines, m, zoneTop, t4.f, P.fg, rev) + 30;
+      // Rows are spread down the whole sheet instead of bunching under the heading.
+      var t4 = fit(ctx, head, mw, zoneH * .2, Math.round(w * .085), 38, 800); setFit(ctx, t4, 800);
+      var y4 = drawText(ctx, t4.lines, m, zoneTop, t4.f, P.fg, rev) + w * .05;
       var items = (s.items && s.items.length ? s.items : String(sub).split(/[;|\n]/)).filter(Boolean).slice(0, 5);
-      ctx.font = "600 " + Math.round(w * .042) + "px " + FONT;
-      items.forEach(function (it) { ctx.fillStyle = P.accent; ctx.beginPath(); ctx.arc(m + 14, y4 + w * .02, 14, 0, 7); ctx.fill(); ctx.fillStyle = P.fg; var ls = wrap(ctx, it, mw - 60); y4 = drawText(ctx, ls, m + 50, y4, w * .042, P.fg, null) + 22; });
+      var slot = items.length ? (foot - y4) / items.length : 0, fs = Math.min(w * .052, slot * .42);
+      items.forEach(function (it, i) {
+        var ry = y4 + i * slot;
+        if (i) { ctx.fillStyle = P.rule || P.fg + "22"; ctx.fillRect(m, ry - slot * .08, mw, 2); }
+        ctx.fillStyle = P.accent; ctx.beginPath(); ctx.arc(m + fs * .3, ry + slot * .3, fs * .3, 0, 7); ctx.fill();
+        ctx.font = "500 " + Math.round(fs) + "px " + TEXT;
+        drawText(ctx, wrap(ctx, it, mw - fs * 1.5).slice(0, 2), m + fs * .95, ry + slot * .3 - fs * .62, fs, P.fg, null, LHT);
+      });
     } else if (L === "stat") {
-      head = countTo(head, p, live); var t7 = fit(ctx, head, mw, zoneH * .5, Math.round(w * .32), 70, 800); while (t7.lines.length === 1 && t7.f > 40 && (ctx.font = "800 " + t7.f + "px " + FONT, ctx.measureText(t7.lines[0]).width > mw)) t7.f -= 6; ctx.font = "800 " + t7.f + "px " + FONT; ctx.fillStyle = P.accent;
-      var y7 = drawText(ctx, t7.lines, m, h * .5 - (t7.lines.length * t7.f * 1.12) / 2 - h * .05, t7.f, P.accent, rev);
-      ctx.fillStyle = P.fg; ctx.fillRect(m, y7 + 18, w * .12, 8);
-      if (sub) { ctx.font = "600 " + Math.round(w * .05) + "px " + FONT; drawText(ctx, wrap(ctx, sub, mw), m, y7 + 56, w * .05, P.fg, null); }
+      head = countTo(head, p, live);
+      var t7 = fit(ctx, head, mw, zoneH * .54, Math.round(w * .34), 70, 800);
+      var subL = sub ? wrap(ctx, sub, mw * .78) : [];
+      ctx.font = "500 " + Math.round(w * .046) + "px " + TEXT; subL = sub ? wrap(ctx, sub, mw * .78) : [];
+      var blockH7 = t7.lines.length * t7.f * LH + (sub ? w * .04 + subL.length * w * .046 * LHT : 0);
+      setFit(ctx, t7, 800);
+      var y7 = drawText(ctx, t7.lines, m, h * .5 - blockH7 / 2, t7.f, P.accent, rev);
+      if (sub) body(ctx, sub, m, y7 + w * .04, mw * .78, w * .046, P.fg);
     } else if (L === "compare") {
-      var parts = (s.items && s.items.length ? s.items : String(sub).split(/[;|\n]/)).filter(Boolean), bh3 = zoneH * .3;
-      var t8 = fit(ctx, head, mw, zoneH * .2, Math.round(w * .08), 36, 800); ctx.font = "800 " + t8.f + "px " + FONT; var y8 = drawText(ctx, t8.lines, m, zoneTop - h * .02, t8.f, P.fg, rev) + 24;
-      [["Before", parts[0] || "", P.fg + "22", P.fg], ["After", parts[1] || "", P.accent, P.on]].forEach(function (c, i) {
-        var yy2 = y8 + i * (bh3 + 20); ctx.fillStyle = c[2]; roundRect(ctx, m, yy2, mw, bh3, 28); ctx.fill();
-        ctx.fillStyle = c[3]; ctx.font = "700 " + Math.round(w * .03) + "px " + FONT; ctx.fillText(c[0], m + 28, yy2 + 24);
-        ctx.font = "700 " + Math.round(w * .05) + "px " + FONT; drawText(ctx, wrap(ctx, c[1], mw - 56), m + 28, yy2 + 24 + w * .05, w * .05, c[3], null);
+      var parts = (s.items && s.items.length ? s.items : String(sub).split(/[;|\n]/)).filter(Boolean);
+      var t8 = fit(ctx, head, mw, zoneH * .18, Math.round(w * .08), 36, 800); setFit(ctx, t8, 800);
+      var y8 = drawText(ctx, t8.lines, m, zoneTop, t8.f, P.fg, rev) + w * .05;
+      var bh3 = (foot - y8 - w * .035) / 2;   // the two blocks fill what is left, however long the words are
+      [["Before", parts[0] || "", P.soft, P.fg], ["After", parts[1] || "", P.accent, P.on]].forEach(function (c, i) {
+        var yy2 = y8 + i * (bh3 + w * .035); ctx.fillStyle = c[2]; roundRect(ctx, m, yy2, mw, bh3, 28); ctx.fill();
+        ctx.fillStyle = c[3] + "aa"; ctx.font = "500 " + Math.round(w * .028) + "px " + TEXT; ctx.fillText(c[0], m + w * .045, yy2 + w * .04);
+        var tc = fit(ctx, c[1], mw - w * .09, bh3 - w * .13, Math.round(w * .058), 26, 700); setFit(ctx, tc, 700);
+        drawText(ctx, tc.lines, m + w * .045, yy2 + w * .095, tc.f, c[3], null);
       });
     } else if (L === "offer") {
-      ctx.fillStyle = P.accent; var bh = zoneH * .5; roundRect(ctx, m, h * .5 - bh / 2, mw, bh, 36); ctx.fill();
-      var t5 = fit(ctx, head, mw - 80, bh * .6, Math.round(w * .12), 40, 800); ctx.font = "800 " + t5.f + "px " + FONT; ctx.textAlign = "center";
-      var yy = h * .5 - (t5.lines.length * t5.f * 1.12) / 2 - 10; ctx.fillStyle = P.on; t5.lines.forEach(function (ln, i) { ctx.textBaseline = "top"; ctx.fillText(rev == null ? ln : ln.slice(0, Math.floor(rev * ln.length)), w / 2, yy + i * t5.f * 1.12); });
-      if (sub) { ctx.font = "600 " + Math.round(w * .038) + "px " + FONT; ctx.fillText(sub, w / 2, yy + t5.lines.length * t5.f * 1.12 + 20); } ctx.textAlign = "left";
-    } else if (NEWL[L]) { NEWL[L]({ ctx: ctx, s: s, P: P, w: w, h: h, m: m, mw: mw, zoneTop: zoneTop, zoneH: zoneH, rev: rev, p: p, live: o.t != null, o: o });
+      // The band is the ground, so the offer sits straight on it rather than in a box on a box.
+      var t5 = fit(ctx, head, mw - w * .06, h * .22, Math.round(w * .135), 40, 800);
+      var sub5 = sub ? wrap(ctx, sub, mw * .8) : [];
+      ctx.textAlign = "center";
+      var blockH5 = t5.lines.length * t5.f * LH + (sub ? w * .035 + sub5.length * w * .038 * LHT : 0);
+      var yy = h * .5 - blockH5 / 2; setFit(ctx, t5, 800); ctx.fillStyle = P.on; ctx.textBaseline = "top";
+      t5.lines.forEach(function (ln, i) { ctx.fillText(rev == null ? ln : ln.slice(0, Math.floor(rev * ln.length)), w / 2, yy + i * t5.f * LH); });
+      track(ctx, 0);
+      if (sub) body(ctx, sub, w / 2, yy + t5.lines.length * t5.f * LH + w * .035, mw * .8, w * .038, P.on + "dd", "center");
+      ctx.textAlign = "left";
+    } else if (NEWL[L]) { NEWL[L]({ ctx: ctx, s: s, P: P, w: w, h: h, m: m, mw: mw, zoneTop: zoneTop, zoneH: zoneH, foot: foot, gk: gk, rev: rev, p: p, live: o.t != null, o: o });
     } else { /* cta */
-      var t6 = fit(ctx, head, mw, zoneH * .4, Math.round(w * .11), 40, 800); ctx.font = "800 " + t6.f + "px " + FONT; var y6 = drawText(ctx, t6.lines, m, h * .38, t6.f, P.fg, rev) + 30;
-      if (sub) { ctx.font = "600 " + Math.round(w * .04) + "px " + FONT; var sl = wrap(ctx, sub, mw - 170), bh2 = Math.max(sl.length * w * .045 + 56, 110); ctx.fillStyle = P.accent; var rr = bh2 / 2 > 60 ? 40 : bh2 / 2; roundRect(ctx, m, y6, mw, bh2, rr); ctx.fill(); drawText(ctx, wrap(ctx, sub, mw - 170), m + 40, y6 + 28, w * .045, P.on, null); ctx.fillStyle = P.on; ctx.beginPath(); ctx.arc(m + mw - 62, y6 + bh2 / 2, 36, 0, 7); ctx.fill(); ctx.fillStyle = P.accent; ctx.font = "800 " + Math.round(w * .05) + "px " + FONT; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("→", m + mw - 62, y6 + bh2 / 2 + 3); ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.font = "600 " + Math.round(w * .032) + "px " + FONT; ctx.fillStyle = P.fg + "cc"; ctx.fillText("💾 Save   📤 Share   💬 Comment", m, y6 + bh2 + 36); }
+      // The row of "Save / Share / Comment" emoji that used to sit under the button is gone: it told
+      // the reader to do what the app they are already in puts right next to the picture.
+      var t6 = fit(ctx, head, mw, zoneH * .5, Math.round(w * .14), 40, 800);
+      ctx.font = "700 " + Math.round(w * .042) + "px " + TEXT;
+      var bh2 = sub ? Math.max(w * .13, wrap(ctx, sub, mw - w * .16).length * w * .042 * LHT + w * .07) : 0;
+      var y6 = drawText(ctx, (setFit(ctx, t6, 800), t6.lines), m, foot - bh2 - (sub ? w * .06 : 0) - t6.lines.length * t6.f * LH, t6.f, P.fg, rev) + w * .06;
+      if (sub) {
+        ctx.fillStyle = P.accent; roundRect(ctx, m, y6, mw, bh2, Math.min(bh2 / 2, w * .06)); ctx.fill();
+        ctx.font = "700 " + Math.round(w * .042) + "px " + TEXT;
+        drawText(ctx, wrap(ctx, sub, mw - w * .16), m + w * .055, y6 + (bh2 - wrap(ctx, sub, mw - w * .16).length * w * .042 * LHT) / 2, w * .042, P.on, null, LHT);
+      }
     }
     if (s.emoji && !{ spotlight: 1, split: 1, photo: 1, price: 1, review: 1, poll: 1, countdown: 1, bold: 1, coupon: 1, menu: 1, timeline: 1, stat3: 1, event: 1, ribbon: 1, collage: 1, magazine: 1, versus: 1 }[L]) { ctx.font = Math.round(w * .17) + "px sans-serif"; ctx.textAlign = "right"; ctx.textBaseline = "top"; ctx.fillText(s.emoji, w - m, h * .17); ctx.textAlign = "left"; }
     ctx.restore();
     if (live && o.t < .22 && o.flash) { ctx.fillStyle = "rgba(255,255,255," + (.35 * (1 - o.t / .22)).toFixed(3) + ")"; ctx.fillRect(0, 0, w, h); }
     ctx.font = "500 " + Math.round(w * .026) + "px " + FONT; 
     if (o.guides) { ctx.strokeStyle = "#ff3b6b"; ctx.lineWidth = 4; ctx.setLineDash([16, 12]); ctx.strokeRect(24, h * .1, w - 48, h * .68); ctx.setLineDash([]); ctx.fillStyle = "#ff3b6bcc"; ctx.font = "600 28px " + FONT; ctx.fillText("Keep text inside the box", 40, h * .1 + 10); }
+    // The other way a post gets cut, and the one nobody expects: a profile grid shows every
+    // thumbnail at 3:4, so a 4:5 feed post loses a strip off each side on the profile - 6.25% of
+    // the width, 3.125% a side - while the post itself is untouched in the feed. A logo or a price
+    // sitting near the edge survives everywhere except the one screen people judge you on. Drawn
+    // only on the preview: frame() renders exports with no guides at all.
+    if (o.crop34) {
+      var keep = Math.round(h * 0.75), gx = Math.round((w - keep) / 2);
+      ctx.save();
+      ctx.fillStyle = "rgba(10,8,20,.46)";
+      ctx.fillRect(0, 0, gx, h); ctx.fillRect(w - gx, 0, gx, h);
+      ctx.strokeStyle = "#ffd84d"; ctx.lineWidth = 3; ctx.setLineDash([14, 10]);
+      ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h);
+      ctx.moveTo(w - gx, 0); ctx.lineTo(w - gx, h); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = "#ffd84d"; ctx.font = "600 " + Math.round(w * .026) + "px " + FONT;
+      ctx.textAlign = "center";
+      ctx.fillText("your profile grid trims these edges", w / 2, h - Math.round(h * .025));
+      ctx.restore();
+    }
     ctx.restore();
   }
   function roundRect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
@@ -297,9 +646,18 @@
   var cv = $("st-canvas"), ctx = cv ? cv.getContext("2d") : null;
   function dims() { return SIZES[S.size || DEF_SIZE[S.kind]] || SIZES["4:5"]; }
   function safeOn() { return S.kind === "reel" || S.kind === "story" || (S.size || DEF_SIZE[S.kind]) === "9:16"; }
+  // The 4:5 feed post is the one the profile grid trims. A square loses nothing (its sides are
+  // already inside 3:4), a story is never on the grid, so the guide belongs to 4:5 alone.
+  function crop34On() { return !safeOn() && (S.size || DEF_SIZE[S.kind]) === "4:5"; }
+  function guideNote() {
+    var n = $("st-guides-n"); if (!n) return;
+    n.textContent = crop34On() ? "(your profile grid trims the sides of a 4:5 post)"
+                               : "(Instagram buttons cover the edges)";
+  }
   function redraw() { if (!cv) return;
+    guideNote();   // in here, so the label always describes the guide actually being drawn
     var d = dims(); if (cv.width !== d[0] || cv.height !== d[1]) { cv.width = d[0]; cv.height = d[1]; }
-    if (!S.slides.length) { $("st-empty").hidden = false; cv.hidden = true; } else { $("st-empty").hidden = true; cv.hidden = false; render(ctx, S.slides[S.cur] || S.slides[0], d[0], d[1], { idx: S.cur, total: S.slides.length, guides: S.guides && safeOn(), safe: safeOn() && S.guides }); }
+    if (!S.slides.length) { $("st-empty").hidden = false; cv.hidden = true; } else { $("st-empty").hidden = true; cv.hidden = false; render(ctx, S.slides[S.cur] || S.slides[0], d[0], d[1], { idx: S.cur, total: S.slides.length, guides: S.guides && safeOn(), safe: safeOn() && S.guides, crop34: S.guides && crop34On() }); }
     thumbs(); runChecks();
   }
   function thumbs() {
@@ -311,6 +669,8 @@
   }
   var LABELS = { cover: "Cover", step: "Step", tip: "Tip", quote: "Quote", list: "List", stat: "Big number", compare: "Before / after", offer: "Offer", cta: "Call to action", photo: "Photo + caption", split: "Split card", price: "Price tag", countdown: "Countdown", review: "Review card", spotlight: "Product spotlight", poll: "Poll", bold: "Big words", coupon: "Coupon", menu: "Menu / price list", timeline: "Timeline", stat3: "3 numbers", event: "Event card", ribbon: "New ribbon", collage: "Collage tiles", magazine: "Magazine", versus: "Versus" };
   function editor() {
+    // Offer the rewrite only once there is something on the board to rewrite.
+    if ($("st-rewrite")) $("st-rewrite").hidden = !S.slides.length;
     var box = $("st-edit"); box.innerHTML = ""; var s = S.slides[S.cur]; if (!s) return;
     var h = '<label>Layout<select id="e-lay">' + Object.keys(LABELS).map(function (k) { return '<option value="' + k + '"' + (k === s.layout ? " selected" : "") + ">" + LABELS[k] + "</option>"; }).join("") + "</select></label>" +
       '<label>Headline<input id="e-head" maxlength="90" value=""></label><label>Supporting line<textarea id="e-sub" rows="2" maxlength="180"></textarea></label>' +
@@ -408,20 +768,58 @@
   var play = { on: false, raf: 0 };
   function sceneDur(s, i) { return s.dur || (i === 0 ? 2.2 : 2.6); }
   function total() { return S.slides.reduce(function (a, s, i) { return a + sceneDur(s, i); }, 0); }
-  var TRANS = ["push", "fade", "zoom"], bufA, bufB;
+  // Reels used to cut between scenes four ways: a flat sideways push, a crossfade, a scale-up and a
+  // white blink, all on the same 0.42s cubic ease, which is slow enough to feel like a slideshow.
+  // These are shorter, eased differently from one another, and three of them move the way a phone
+  // video actually moves: up the frame, whipped sideways with a smear, or wiped on a diagonal.
+  var TRANS = ["up", "whip", "glide", "fade"], bufA, bufB;
+  var TR_DUR = { whip: .22, flash: .2, push: .3, up: .34, glide: .4, zoom: .34, wipe: .32, fade: .34 };
+  function easeOutCubic(e) { return 1 - Math.pow(1 - e, 3); }
+  function easeOutBack(e) { var c = 1.7; return 1 + (c + 1) * Math.pow(e - 1, 3) + c * Math.pow(e - 1, 2); }
+  function easeInOut(e) { return e < .5 ? 4 * e * e * e : 1 - Math.pow(-2 * e + 2, 3) / 2; }
   function buf(k) { var c = k ? (bufB = bufB || document.createElement("canvas")) : (bufA = bufA || document.createElement("canvas")); c.width = 1080; c.height = 1920; return c; }
   function frameAt(c2, t) {
     var acc = 0, d = SIZES["9:16"], n = S.slides.length, W = d[0], H = d[1], mode = S.trans || "push";
     for (var i = 0; i < n; i++) {
       var du = sceneDur(S.slides[i], i);
       if (t < acc + du || i === n - 1) {
-        var lt = t - acc, sl = S.slides[i], opt = { p: Math.min(1, lt / .55), anim: sl.anim || ANIMS[i % ANIMS.length], idx: i, total: n, safe: false, t: lt, T: du, flash: mode === "flash" }, TR = .42, md = mode === "auto" ? TRANS[i % 3] : mode;
+        var md = mode === "auto" ? TRANS[(i - 1) % TRANS.length] : mode, TR = TR_DUR[md] || .32;
+        var lt = t - acc, sl = S.slides[i];
+        var opt = { p: Math.min(1, lt / .55), anim: sl.anim || ANIMS[i % ANIMS.length], idx: i, total: n, safe: false, t: lt, T: du, flash: md === "flash" };
         if (i > 0 && lt < TR && md !== "none") {
           var pd = sceneDur(S.slides[i - 1], i - 1), A = buf(0), B = buf(1), pa = S.slides[i - 1];
           render(A.getContext("2d"), pa, W, H, { p: 1, anim: pa.anim || ANIMS[(i - 1) % ANIMS.length], idx: i - 1, total: n, safe: false, t: pd, T: pd });
           render(B.getContext("2d"), sl, W, H, opt);
-          var e = lt / TR; e = 1 - Math.pow(1 - e, 3); c2.clearRect(0, 0, W, H);
-          if (md === "push") { c2.drawImage(A, -W * e * .9, 0); c2.drawImage(B, W * (1 - e) * .9 + 0, 0); c2.save(); c2.fillStyle = "rgba(0,0,0," + (.35 * (1 - e)).toFixed(3) + ")"; c2.fillRect(0, 0, W * (1 - e) * .9, H); c2.restore(); }
+          var raw = lt / TR, e = easeOutCubic(raw); c2.clearRect(0, 0, W, H);
+          if (md === "push") { c2.drawImage(A, -W * e * .9, 0); c2.drawImage(B, W * (1 - e) * .9, 0); c2.save(); c2.fillStyle = "rgba(0,0,0," + (.35 * (1 - e)).toFixed(3) + ")"; c2.fillRect(0, 0, W * (1 - e) * .9, H); c2.restore(); }
+          // Up the frame, the way a feed scrolls, with a touch of overshoot so it lands rather than stops.
+          else if (md === "up") { var u = easeOutBack(raw); c2.drawImage(A, 0, -H * u * .22); c2.drawImage(B, 0, H * (1 - u)); }
+          // A whip is a push fast enough to smear. Drawing the outgoing frame a few times along its
+          // path is a cheap motion blur, and it is what makes the cut read as speed and not a slide.
+          else if (md === "whip") {
+            var u2 = easeInOut(raw), dx = W * u2;
+            c2.save();
+            for (var b = 0; b < 5; b++) { c2.globalAlpha = .2; c2.drawImage(A, -dx - b * W * .035, 0); c2.drawImage(B, W - dx + b * W * .035, 0); }
+            c2.globalAlpha = 1; c2.drawImage(A, -dx, 0); c2.drawImage(B, W - dx, 0);
+            c2.restore();
+          }
+          // The new scene settles in from slightly larger while the old one falls away: quiet, and
+          // the one that suits a price or a closing card.
+          else if (md === "glide") {
+            var g2 = easeInOut(raw);
+            c2.save(); c2.globalAlpha = 1 - g2; var za = 1 - .06 * g2;
+            c2.translate(W / 2, H / 2); c2.scale(za, za); c2.translate(-W / 2, -H / 2); c2.drawImage(A, 0, 0); c2.restore();
+            c2.save(); c2.globalAlpha = Math.min(1, g2 * 1.4); var zb = 1.07 - .07 * g2;
+            c2.translate(W / 2, H / 2); c2.scale(zb, zb); c2.translate(-W / 2, -H / 2); c2.drawImage(B, 0, 0); c2.restore();
+          }
+          else if (md === "wipe") {
+            c2.drawImage(A, 0, 0); c2.save(); c2.beginPath();
+            var ex = W * e * 1.5, sk = H * .35;
+            c2.moveTo(0, 0); c2.lineTo(ex, 0); c2.lineTo(ex - sk, H); c2.lineTo(0, H); c2.closePath(); c2.clip();
+            c2.drawImage(B, 0, 0); c2.restore();
+            c2.save(); c2.strokeStyle = "rgba(255,255,255,.85)"; c2.lineWidth = 6;
+            c2.beginPath(); c2.moveTo(ex, 0); c2.lineTo(ex - sk, H); c2.stroke(); c2.restore();
+          }
           else if (md === "zoom") { c2.drawImage(A, 0, 0); c2.save(); c2.globalAlpha = e; var z = 1.35 - .35 * e; c2.translate(W / 2, H / 2); c2.scale(z, z); c2.translate(-W / 2, -H / 2); c2.drawImage(B, 0, 0); c2.restore(); }
           else if (md === "flash") { c2.drawImage(e < .45 ? A : B, 0, 0); c2.fillStyle = "rgba(255,255,255," + (.8 * (1 - Math.abs(e - .45) / .55)).toFixed(3) + ")"; c2.fillRect(0, 0, W, H); }
           else { c2.drawImage(A, 0, 0); c2.save(); c2.globalAlpha = e; c2.drawImage(B, 0, 0); c2.restore(); }
@@ -452,8 +850,8 @@
       pov: { kind: "reel", slides: [{ layout: "cover", headline: "POV: " + g, sub: "" }, { layout: "quote", headline: "Say what they are thinking, in their words", sub: "a real customer" }, { layout: "cta", headline: "Sound like you?", sub: "Follow " + B + " for more" }], cap: "POV: " + g + ". Tell us if this is you." },
       count: { kind: "story", slides: [{ layout: "cover", headline: "3 days to go", sub: g }, { layout: "cover", headline: "2 days to go", sub: g }, { layout: "cover", headline: "Tomorrow", sub: g }, { layout: "offer", headline: o || "It is live", sub: "Today only" }], cap: "Counting down to " + g + ". Turn on notifications so you do not miss it." },
       offer: { kind: "post", slides: [{ layout: "offer", headline: o || "Your offer here", sub: g }, { layout: "cta", headline: "Order now", sub: "Message " + B + " to claim it" }], cap: (o || "A special offer") + ": " + g + ". Message us to claim it before it ends." },
-      testi: { kind: "post", slides: [{ layout: "quote", headline: "Paste a real customer review here", sub: "Customer name" }, { layout: "cta", headline: "Join them", sub: "Message " + B }], cap: "What our customers say. Only real reviews, shared with permission." },
-      stat: { kind: "post", slides: [{ layout: "stat", headline: "500+", sub: "happy customers, and counting" }, { layout: "cta", headline: "Be next", sub: "Message " + B }], cap: "A number we are proud of: " + g + ". Thank you for being part of it." },
+      testi: { kind: "post", slides: [{ layout: "quote", headline: "[paste a real review from a real customer]", sub: "[who said it]" }, { layout: "cta", headline: "Join them", sub: "Message " + B }], cap: "What our customers say." },
+      stat: { kind: "post", slides: [{ layout: "stat", headline: "[your real number]", sub: "[what it counts]" }, { layout: "cta", headline: "Be next", sub: "Message " + B }], cap: "A number we are proud of: " + g + ". Thank you for being part of it." },
       bts: { kind: "reel", slides: [{ layout: "cover", headline: "Behind the scenes", sub: B }, { layout: "step", num: 1, headline: "How it starts", sub: "Add a photo of the first step" }, { layout: "step", num: 2, headline: "How it is made", sub: "Add a photo of the work" }, { layout: "cta", headline: "See more", sub: "Follow " + B }], cap: "A peek behind the scenes at " + B + ". What do you want to see next?" }
     }[k];
     if (!F) return; S.kind = F.kind; S.size = ""; S.slides = F.slides; S.cur = 0; $("st-cap").value = F.cap; $("st-tags").value = ""; if (!$("st-title").value) $("st-title").value = g.slice(0, 80); kindBtns(); redraw(); editor();
@@ -553,7 +951,7 @@
   }
   function firstFor(kind, ti) { var l = TP.list(G.pl, { kind: kind, topic: ti }); return l.length ? l[0].si : 0; }
   function renderPlats() {
-    var box = $("st-plats"); box.innerHTML = TP.platforms.map(function (p) { return '<button type="button" class="st-chip' + (p === G.pl ? " on" : "") + '" data-pl="' + esc(p) + '" aria-pressed="' + (p === G.pl) + '">' + TP.PL[p].ico + " " + esc(p) + "</button>"; }).join("");
+    var box = $("st-plats"); box.innerHTML = TP.platforms.map(function (p) { return '<button type="button" class="st-chip' + (p === G.pl ? " on" : "") + '" data-pl="' + esc(p) + '" aria-pressed="' + (p === G.pl) + '">' + '<i class="st-dot" style="--d:' + TP.PL[p].dot + '" aria-hidden="true"></i> ' + esc(p) + "</button>"; }).join("");
     box.querySelectorAll("[data-pl]").forEach(function (b) { b.onclick = function () { pickPlat(b.dataset.pl, true); }; });
   }
   function markKinds() { document.querySelectorAll("#st-kinds [data-kind]").forEach(function (b) { var on = b.dataset.kind === G.kind; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }); }
@@ -617,6 +1015,28 @@
     var b = this; b.disabled = true; $("st-msg").textContent = "Writing…";
     post("/studio/draft", { goal: goal, offer: $("st-offer").value, kind: S.kind, channel: $("st-chan").value }).then(function (j) { b.disabled = false; if (j.error) { $("st-msg").textContent = j.error; return; } setBoard(j); $("st-msg").textContent = j.note || (j.source === "ai" ? "Written in your brand voice. Edit anything." : "Built from a template. Edit anything, then save."); if (!$("st-title").value) $("st-title").value = goal.slice(0, 80); }).catch(function () { b.disabled = false; $("st-msg").textContent = "Couldn't reach the server. Try again."; });
   };
+  // Rewriting a gallery template in the brand's own words. The design does not change; only the
+  // words in it do, which is the whole difference between a template and something this business
+  // would have written. Anything the writer invents is refused server-side and the template's own
+  // line is kept, so pressing this can make the words better but never makes them untrue.
+  if ($("st-rewrite")) $("st-rewrite").onclick = function () {
+    if (!S.slides.length) { $("st-msg").textContent = "Pick a template first."; return; }
+    var b = this, before = b.textContent;
+    b.disabled = true; b.textContent = "Writing…"; $("st-msg").textContent = "✨ Deb is putting this in your words…";
+    post("/studio/rewrite", { slides: S.slides.map(function (s) { return { layout: s.layout, headline: s.headline, sub: s.sub }; }),
+                              goal: $("st-goal").value || $("st-title").value, channel: $("st-chan").value })
+      .then(function (j) {
+        b.disabled = false; b.textContent = before;
+        if (j.error) { $("st-msg").textContent = j.error; return; }
+        var n = 0;
+        S.slides.forEach(function (s, i) { var got = j.slides && j.slides[String(i)]; if (!got) return; s.headline = got.headline; if (got.sub) s.sub = got.sub; n++; });
+        if (j.caption) $("st-cap").value = j.caption;
+        redraw(); editor(); runChecks();
+        $("st-msg").textContent = n + " of " + S.slides.length + " written in your words" +
+          (j.refused ? ", and " + j.refused + " kept as the template because the draft slipped in details that are not yours" : "") + ".";
+      })
+      .catch(function () { b.disabled = false; b.textContent = before; $("st-msg").textContent = "Couldn't reach the server. Try again."; });
+  };
   $("st-png").onclick = function () { if (S.slides.length) exportOne().catch(function () { $("st-msg").textContent = "Couldn't export. Try again."; }); };
   $("st-zip").onclick = function () { if (S.slides.length) exportAll(false).catch(function () { $("st-msg").textContent = "Couldn't export. Try again."; }); };
   $("st-all").onclick = function () { if (S.slides.length) exportAll(true).catch(function () { $("st-msg").textContent = "Couldn't export. Try again."; }); };
@@ -626,7 +1046,7 @@
     if (!S.slides.length) { $("st-msg").textContent = "Make something first."; return; }
     var b = this; b.disabled = true;
     post("/studio/save", { rid: S.rid, title: $("st-title").value || $("st-goal").value, channel: $("st-chan").value, kind: S.kind, date: $("st-date").value, caption: $("st-cap").value, hashtags: ($("st-tags").value.match(/#\w+/g) || []), cta: S.cta, campaign: "", repeat: S.rid ? 0 : +($("st-rep") ? $("st-rep").value : 0), thumb: thumb(), board: { slides: S.slides, theme: S.theme, size: S.size, trans: S.trans || "" } })
-      .then(function (j) { b.disabled = false; if (j._s === 403) { $("st-msg").innerHTML = C.demo ? 'This is the demo, so saving is switched off. <a href="/signup">Make your own free</a> to save to your calendar.' : "You can look but not save with your role."; return; } if (j.error) { $("st-msg").textContent = j.error; return; } S.rid = j.id; if (window.confetti) window.confetti(); $("st-msg").innerHTML = '🎉 Saved to your calendar. <a href="' + j.url + '">Open calendar</a> · <a href="/studio">Make another</a>'; });
+      .then(function (j) { b.disabled = false; if (j._s === 403) { $("st-msg").innerHTML = C.demo ? 'This is the demo, so saving is switched off. <a href="/signup">Make your own free</a> to save to your calendar.' : "You can look but not save with your role."; return; } if (j.error) { $("st-msg").textContent = j.error; return; } S.rid = j.id; if (window.confetti) window.confetti(); $("st-msg").innerHTML = '🎉 Saved.' + (j.pub_url ? ' <a href="' + j.pub_url + '">Schedule or post it</a> ·' : "") + ' <a href="' + j.url + '">Open calendar</a> · <a href="/studio">Make another</a>'; });
   };
   var exBox = document.querySelector(".st-ex"); if (exBox && C.ideas && C.ideas.length) { exBox.innerHTML = "Ideas for you: " + C.ideas.map(function (t) { return '<button type="button" class="linkbtn" data-ex="' + esc(t) + '">' + esc(t) + "</button>"; }).join(" "); }
   document.querySelectorAll("[data-ex]").forEach(function (b) { b.onclick = function () { $("st-goal").value = b.dataset.ex; $("st-goal").focus(); }; });
@@ -645,4 +1065,7 @@
   })();
   if (!S.slides.length && C.goal) { $("st-own").open = true; if (!G.pl) pickPlat("Instagram", false); $("st-make").click(); }
   window.addEventListener("beforeunload", function () { play.on = false; });
+  // A way to draw one slide into any canvas without going through the page. The design checks use it
+  // to lay every template out side by side, which is the only way to see that they all look alike.
+  window.__studio = { render: render, sizes: SIZES, state: S, redraw: redraw, frameAt: frameAt, total: total };
 })();

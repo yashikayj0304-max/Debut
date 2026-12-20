@@ -2,14 +2,19 @@
    Every template is a moment (Diwali, flash sale, customer story...) crossed with a proven post structure,
    so each platform has well over a thousand different starting points. They are built on the fly, so nothing is stored. */
 (function () {
+  function ic(n) { return '<i class="ic ic-' + n + '" aria-hidden="true"></i>'; }
   var PL = {
-    "Instagram": { ico: "📸", kinds: ["post", "carousel", "reel", "story"], tags: 5 },
-    "LinkedIn": { ico: "💼", kinds: ["post", "carousel", "reel"], tags: 3 },
-    "Facebook": { ico: "👍", kinds: ["post", "reel", "story"], tags: 2 },
-    "X / Twitter": { ico: "🐦", kinds: ["post", "carousel"], tags: 2 },
-    "YouTube": { ico: "▶️", kinds: ["reel", "post"], tags: 5 },
-    "WhatsApp": { ico: "💬", kinds: ["story", "post"], tags: 0 },
-    "Email": { ico: "✉️", kinds: ["post", "carousel"], tags: 0 }
+    // A dot in the platform's own colour, not a picture of it. These chips had a camera, a
+    // briefcase, a thumbs-up and a bird standing in for Instagram, LinkedIn, Facebook and X — the
+    // emoji a person reaches for when they cannot use the real mark. The name is written beside
+    // the dot anyway, so the dot only has to be recognisable, and colour does that in one glance.
+    "Instagram": { dot: "#E1306C", kinds: ["post", "carousel", "reel", "story"], tags: 5 },
+    "LinkedIn": { dot: "#0A66C2", kinds: ["post", "carousel", "reel"], tags: 3 },
+    "Facebook": { dot: "#1877F2", kinds: ["post", "reel", "story"], tags: 2 },
+    "X / Twitter": { dot: "#7A8691", kinds: ["post", "carousel"], tags: 2 },
+    "YouTube": { dot: "#FF0033", kinds: ["reel", "post"], tags: 5 },
+    "WhatsApp": { dot: "#25D366", kinds: ["story", "post"], tags: 0 },
+    "Email": { dot: "#9A7BEA", kinds: ["post", "carousel"], tags: 0 }
   };
   var KIND_LABEL = {
     "Instagram": { post: "Post", carousel: "Carousel", reel: "Reel", story: "Story" },
@@ -20,7 +25,9 @@
     "WhatsApp": { story: "Status", post: "Broadcast card" },
     "Email": { post: "Email banner", carousel: "Newsletter sections" }
   };
-  var KIND_ICO = { post: "🖼️", carousel: "🎠", reel: "🎬", story: "📱" };
+  // The same line icons the rest of the app uses. These are drawn here in the browser, so the
+  // server's emoji swap never saw them and they stayed emoji while everything around them changed.
+  var KIND_ICO = { post: ic("img"), carousel: ic("cards"), reel: ic("camera"), story: ic("phone") };
 
   // n name, c category, e emoji, t hashtags (what people actually search), w what you offer in that moment, g the feeling
   var T = [
@@ -90,9 +97,13 @@
   var ST = [
 
     ["coupon", "Coupon", "post", function (t, B, d) { return { slides: [S("coupon", t.off, t.code + "; " + (d ? "Valid till " + d : "Valid this week") + "; On your " + t.n + " order"), S("cta", t.cta, B)], hook: t.e + " 20% off for " + t.n, body: "Use code " + t.code + (d ? " till " + d : " this week") + ". Our " + t.w + " is waiting.", cta: t.cta + " and use the code." }; }],
+    ["lookbook", "The range", "post", function (t, B) { return { slides: [S("lookbook", "The " + t.n + " range", t.menu.split(";").map(function (x) { return x.split("\u2013")[0].trim(); }).join(";")), S("cta", t.cta, B)], hook: t.e + " The whole " + t.n + " range", body: t.menu.split(";").slice(0, 4).join(". ") + ".", cta: t.cta + "." }; }],
+    ["answer-card", "A question we get", "post", function (t, B) { return { slides: [S("question", "\u201c" + t.ask + "\u201d", t.answer), S("cta", t.cta, B)], hook: t.e + " " + t.ask, body: t.answer + " Ask us anything else in the comments.", cta: t.cta + "." }; }],
+    ["quote-wall", "What people say", "post", function (t, B) { return { slides: [S("quotes", "What people say", t.rev + " \u2014 " + (t.revwho || "[who said it]")), S("cta", "Join " + t.proof, t.cta)], hook: t.e + " What people say", body: "\u201c" + t.rev + "\u201d", cta: t.cta + "." }; }],
+    ["made-strip", "How it is made", "post", function (t, B) { return { slides: [S("strip", "How your " + t.prod.toLowerCase() + " is made", t.steps), S("cta", t.cta, B)], hook: t.e + " How your " + t.prod.toLowerCase() + " is made", body: t.steps.split(";").slice(0, 3).join(". ") + ".", cta: t.cta + "." }; }],
     ["menu-card", "Price list", "post", function (t, B) { return { slides: [S("menu", t.n + " price list", t.menu), S("cta", t.cta, B)], hook: t.e + " " + t.n + " price list", body: t.menu.split(";").slice(0, 3).join(". ") + ".", cta: t.cta + "." }; }],
     ["event-invite", "Event invite", "post", function (t, B, d) { return { slides: [S("event", "Join us for " + t.n, (d ? d.split(" ").reverse().join(" ") : "Sat 25") + "; 6 PM onwards; Add your venue here"), S("cta", "Save your spot", t.cta)], hook: t.e + " You are invited: " + t.n, body: "Join us" + (d ? " on " + d : "") + ". Add your venue and time in the image.", cta: t.cta + " to save your spot." }; }],
-    ["launch-ribbon", "New ribbon", "post", function (t, B) { return { slides: [S("ribbon", t.prod + " is here", "Made for " + t.n + "; NEW"), S("cta", t.cta, B)], hook: t.e + " New: " + t.prod, body: "Meet our " + t.prod.toLowerCase() + " for " + t.n + ". " + t.feats.replace(/;/g, ", ") + ".", cta: t.cta + "." }; }],
+    ["launch-ribbon", "New ribbon", "post", function (t, B) { return { slides: [S("ribbon", Cap(t.prod) + " is here", (t.fo ? "Made" + t.fo + "; NEW" : "NEW")), S("cta", t.cta, B)], hook: t.e + " New: " + Cap(t.prod), body: "Meet our " + t.prod.toLowerCase() + t.fo + ". " + t.feats.replace(/;/g, ", ") + ".", cta: t.cta + "." }; }],
     ["stat-trio", "3 numbers", "post", function (t, B) { return { slides: [S("stat3", "Why " + B, t.nums), S("cta", t.cta, B)], hook: t.e + " " + t.nums.split(";")[0], body: t.nums.replace(/;/g, ". ") + ".", cta: t.cta + "." }; }],
     ["magazine-cover", "Magazine cover", "post", function (t, B) { return { slides: [S("magazine", "The " + t.n + " edit", "Our picks, stories and offers; Issue " + t.n.split(" ")[0]), S("cta", t.cta, B)], hook: t.e + " The " + t.n + " edit", body: "Our picks, our stories and one special offer for " + t.n + ".", cta: t.cta + "." }; }],
     ["picks-collage", "Picks collage", "post", function (t, B) { return { slides: [S("collage", "Our " + t.n + " picks", t.feats + "; " + t.prod), S("cta", t.cta, B)], hook: t.e + " Our " + t.n + " picks", body: t.feats.replace(/;/g, ", ") + ".", cta: t.cta + "." }; }],
@@ -100,18 +111,18 @@
     ["how-it-works", "How it works", "carousel", function (t, B) { return { slides: [S("cover", "How it works", B + " · " + t.n + " " + t.e), S("timeline", "4 easy steps", t.steps), S("cta", t.cta, B)], hook: "How it works " + t.e, body: t.steps.split(";").map(function (x, i) { return (i + 1) + ") " + x; }).join(" "), cta: t.cta + "." }; }],
     ["coupon-story", "Coupon story", "story", function (t, B, d) { return { slides: [S("ribbon", "A gift for " + t.n, "Swipe up for your code; NEW"), S("coupon", t.off, t.code + "; " + (d ? "Valid till " + d : "Valid this week") + "; On your " + t.n + " order"), S("cta", t.cta, B)], hook: t.e + " A gift for " + t.n, body: "Use code " + t.code + ".", cta: t.cta + "." }; }],
     ["event-story", "Event story", "story", function (t, B, d) { return { slides: [S("bold", "You are invited"), S("event", t.n + " at " + B, (d ? d.split(" ").reverse().join(" ") : "Sat 25") + "; 6 PM onwards; Add your venue here"), S("cta", "Save your spot", t.cta)], hook: t.e + " You are invited", body: "Join us for " + t.n + ".", cta: t.cta + "." }; }],
-    ["spotlight", "Product spotlight", "post", function (t, B) { return { slides: [S("spotlight", t.prod + " for " + t.n, t.feats, { emoji: t.e }), S("cta", t.cta, B)], hook: t.e + " " + t.prod + " for " + t.n, body: "Meet our " + t.prod.toLowerCase() + ". " + t.feats.replace(/;/g, ", ") + ".", cta: t.cta + ". Link in bio." }; }],
-    ["stop-scroll", "Stop scrolling reel", "reel", function (t, B) { return { slides: [S("bold", "Stop scrolling", t.n + " " + t.e), S("bold", t.prod && t.prod.charAt(0) !== "[" ? t.prod + " is here" : "It is here"), S("price", t.price[0], t.prod + "; " + t.price[1] + "; " + t.price[2]), S("cta", t.cta, B)], hook: "Stop scrolling " + t.e, body: t.n + " is here." + (t.price[2] ? " " + t.price[2] + "." : ""), cta: t.cta + "." }; }],
-    ["three-reasons", "3 reasons", "carousel", function (t, B) { return { slides: [S("cover", "3 reasons to choose " + B, t.n + " " + t.e), S("split", t.tips[0], "Why it matters for " + t.n + ".", { emoji: "1️⃣" }), S("split", t.tips[1], "Small things, big difference.", { emoji: "2️⃣" }), S("split", t.tips[2], "Ask us and we will help.", { emoji: "3️⃣" }), S("cta", t.cta, B)], hook: "3 reasons " + t.e, body: t.tips.join(". ") + ".", cta: t.cta + "." }; }],
-    ["offer-ends", "Offer ends soon", "story", function (t, B, d) { return { slides: [S("countdown", "3", "days left for " + t.n), S("price", t.price[0], t.prod + "; " + t.price[1] + "; " + t.price[2]), S("cta", t.cta, B)], hook: "Offer ends soon " + t.e, body: t.prod + " at " + t.price[0] + " for " + t.n + ".", cta: t.cta + "." }; }],
-    ["price-drop", "Price tag", "post", function (t, B, d) { return { slides: [S("price", t.price[0], t.prod + "; " + t.price[1] + "; " + t.price[2], { emoji: t.e }), S("cta", t.cta, d ? "Offer till " + d : "Limited time only")], hook: t.e + " " + t.prod + " now " + t.price[0], body: "Was " + t.price[1] + ", now " + t.price[0] + ". " + t.price[2] + ".", cta: t.cta + " before " + (d || "it ends") + "." }; }],
+    ["spotlight", "Product spotlight", "post", function (t, B) { return { slides: [S("spotlight", Cap(t.prod) + t.fo, t.feats, { emoji: t.e }), S("cta", t.cta, B)], hook: t.e + " " + Cap(t.prod) + t.fo, body: "Meet our " + t.prod.toLowerCase() + ". " + t.feats.replace(/;/g, ", ") + ".", cta: t.cta + ". Link in bio." }; }],
+    ["stop-scroll", "Stop scrolling reel", "reel", function (t, B) { return { slides: [S("bold", "Stop scrolling", t.n + " " + t.e), S("bold", t.prod && t.prod.charAt(0) !== "[" ? Cap(t.prod) + " is here" : "It is here"), S("price", t.price[0], t.prod + "; " + t.price[1] + "; " + t.price[2]), S("cta", t.cta, B)], hook: "Stop scrolling " + t.e, body: t.n + " is here." + (t.price[2] ? " " + t.price[2] + "." : ""), cta: t.cta + "." }; }],
+    ["three-reasons", "3 reasons", "carousel", function (t, B) { return { slides: [S("cover", "3 reasons to choose " + B, t.n + " " + t.e), S("split", t.why[0], "Why it matters for " + t.n + ".", { emoji: "1️⃣" }), S("split", t.why[1], "Small things, big difference.", { emoji: "2️⃣" }), S("split", t.why[2], "Ask us and we will help.", { emoji: "3️⃣" }), S("cta", t.cta, B)], hook: "3 reasons to choose us " + t.e, body: t.why.join(". ") + ".", cta: t.cta + "." }; }],
+    ["offer-ends", "Offer ends soon", "story", function (t, B, d) { return { slides: [S("countdown", "3", "days left for " + t.n), S("price", t.price[0], t.prod + "; " + t.price[1] + "; " + t.price[2]), S("cta", t.cta, B)], hook: "Offer ends soon " + t.e, body: Cap(t.prod) + " at " + t.price[0] + t.fo + ".", cta: t.cta + "." }; }],
+    ["price-drop", "Price tag", "post", function (t, B, d) { return { slides: [S("price", t.price[0], t.prod + "; " + t.price[1] + "; " + t.price[2], { emoji: t.e }), S("cta", t.cta, d ? "Offer till " + d : "Limited time only")], hook: t.e + " " + Cap(t.prod) + " now " + t.price[0], body: "Was " + t.price[1] + ", now " + t.price[0] + ". " + t.price[2] + ".", cta: t.cta + " before " + (d || "it ends") + "." }; }],
     ["new-arrival", "New arrival reel", "reel", function (t, B) { return { slides: [S("bold", "New in", B), S("spotlight", t.prod, t.feats, { emoji: t.e }), S("price", t.price[0], t.prod + "; " + t.price[1] + "; " + t.price[2]), S("cta", t.cta, "Link in bio")], hook: "New in " + t.e, body: "Say hello to our " + t.prod.toLowerCase() + ". " + t.feats.replace(/;/g, ", ") + ".", cta: t.cta + "." }; }],
-    ["review-card", "Review card", "post", function (t, B) { return { slides: [S("review", t.rev, t.revwho || "[who said it]"), S("cta", "Join " + t.proof, t.cta)], hook: "★★★★★ " + t.e + " What our customers say", body: "“" + t.rev + "”", cta: t.cta + "." }; }],
+    ["review-card", "Review card", "post", function (t, B) { var st = stars(t.rating); return { slides: [S("review", t.rev, t.revwho || "[who said it]", st ? { stars: st } : null), S("cta", "Join " + t.proof, t.cta)], hook: (st ? st + " " : "") + t.e + " What our customers say", body: "“" + t.rev + "”", cta: t.cta + "." }; }],
     ["vote-story", "Vote story", "story", function (t, B) { return { slides: [S("poll", "Which one for " + t.n + "?", t.prod + "; Something new"), S("cta", "Thanks for voting", "Follow " + B)], hook: "You decide " + t.e, body: "Vote in the poll sticker.", cta: "We will share the winner." }; }],
     ["photo-story", "Photo story", "story", function (t, B) { return { slides: [S("photo", t.n + " at " + B, "Add your photo here", { emoji: t.e }), S("photo", t.prod, "Swap in a close-up of the " + t.prod.toLowerCase(), { emoji: "✨" }), S("cta", t.cta, B)], hook: t.e + " " + t.n + " at " + B, body: "A little peek for you.", cta: t.cta + "." }; }],
     ["pro-tips", "3 pro tips", "carousel", function (t, B) { return { slides: [S("cover", "3 tips before " + t.n, "From people who do this every day"), S("tip", t.tips[0], "", { num: 1 }), S("tip", t.tips[1], "", { num: 2 }), S("tip", t.tips[2], "", { num: 3 }), S("cta", t.cta, B)], hook: "3 tips before " + t.n + " " + t.e, body: t.tips.join(". ") + ".", cta: t.cta + "." }; }],
     ["proof-reel", "Proof reel", "reel", function (t, B) { return { slides: [S("bold", "Why people trust us"), S("stat", t.proof, ""), S("review", t.rev, t.revwho), S("cta", t.cta, B)], hook: t.proof + " " + t.e, body: "“" + t.rev + "”", cta: t.cta + "." }; }],
-    ["countdown-reel", "Countdown reel", "reel", function (t, B) { return { slides: [S("countdown", "3", "days to " + t.n), S("countdown", "2", "days to " + t.n), S("countdown", "1", "day to " + t.n), S("price", t.price[0], t.prod + "; " + t.price[1] + "; " + t.price[2]), S("cta", t.cta, B)], hook: t.e + " " + t.n + " is almost here", body: t.prod + " at " + t.price[0] + ". " + t.price[2] + ".", cta: t.cta + "." }; }],
+    ["countdown-reel", "Countdown reel", "reel", function (t, B) { return { slides: [S("countdown", "3", "days to " + t.n), S("countdown", "2", "days to " + t.n), S("countdown", "1", "day to " + t.n), S("price", t.price[0], t.prod + "; " + t.price[1] + "; " + t.price[2]), S("cta", t.cta, B)], hook: t.e + " " + t.n + " is almost here", body: Cap(t.prod) + " at " + t.price[0] + ". " + t.price[2] + ".", cta: t.cta + "." }; }],
     ["hook-tips", "3 tips", "carousel", function (t, B) { return { slides: [S("cover", t.n + "? Read this first.", "3 quick things before you buy"), S("tip", "Start early", "The best " + t.w + " goes first.", { num: 1 }), S("tip", "Know what you want", "Pick one thing you will really use.", { num: 2 }), S("tip", "Ask us", "Message " + B + " and we will help you pick.", { num: 3 }), S("cta", "Need help choosing?", "Message " + B)], hook: t.n + "? Read this first.", body: "Three quick things before you buy your " + t.w + ".", cta: "Save this and send it to someone who needs it." }; }],
     ["problem-proof", "Problem, 3 points, proof", "carousel", function (t, B) { return { slides: [S("cover", "Struggling with " + t.n + " shopping?", "Here is the easy way"), S("step", "Skip the rush", "Order your " + t.w + " ahead.", { num: 1 }), S("step", "Keep it simple", "One choice, no stress.", { num: 2 }), S("step", "We handle the rest", "Packed and sent with care.", { num: 3 }), S("quote", "Exactly what I needed.", "A happy customer"), S("cta", "Your turn", "Message " + B + " to order")], hook: "Struggling with " + t.n + " shopping?", body: "Three ways " + B + " makes it easy, plus what a customer said.", cta: "Message us to order." }; }],
     ["offer", "Offer", "post", function (t, B, d) { return { slides: [S("offer", t.w.charAt(0).toUpperCase() + t.w.slice(1), "Now at " + B + (d ? " · till " + d : "")), S("cta", "Order now", "Message " + B + " to claim it")], hook: t.e + " " + t.n + ": " + t.w, body: "Our " + t.w + " is here. Limited stock, so grab yours early.", cta: "Message us to order." }; }],
@@ -220,8 +231,11 @@
     menu:   "[item] – [price];[item] – [price];[item] – [price]",
     steps:  "[what happens first];[then this];[then this];[and finally]",
     tips:   "[a tip you would actually give];[another one];[a third]",
+    why:    "[a reason to choose you];[another reason];[a third]",
     code:   "[YOURCODE]",
-    off:    "[your offer]"
+    off:    "[your offer]",
+    ask:    "[a question customers keep asking]",
+    answer: "[your answer to it]"
   };
   // Is this piece still carrying something Debut made up for the person to replace?
   TPLNEEDS = /\[[^\]]+\]/;
@@ -240,10 +254,46 @@
       menu:  pick("menu", ASK.menu),
       steps: pick("steps", ASK.steps),
       tips:  pick("tips", ASK.tips).split(";"),
+      why:   pick("why", ASK.why).split(";"),
+      ask:    pick("ask", ASK.ask),
+      answer: pick("answer", ASK.answer),
       code:  pick("code", ASK.code),
       revwho: pick("revwho", "[who said it]"),
+      // No placeholder, on purpose. A rating is the one thing that cannot be left blank on a
+      // post and still look honest: five painted stars read as a real score. No rating given,
+      // no stars drawn.
+      rating: pick("rating", ""),
       off:   pick("off", ASK.off)
     };
+  }
+  // Half-stars round down, because rounding a 4.6 up to five full stars is the same lie in a
+  // smaller font.
+  function stars(r) {
+    var n = parseFloat(r); if (!(n > 0)) return "";
+    n = Math.max(1, Math.min(5, Math.floor(n)));
+    return new Array(n + 1).join("★");
+  }
+  // What someone types in "What you are selling" is a fragment, not a sentence: "masala chai gift
+  // box with 2 clay kulhads". It reads as sloppy when a caption opens on it in lower case.
+  function Cap(s) { s = String(s == null ? "" : s); return s.charAt(0).toUpperCase() + s.slice(1); }
+  // The call to action used to come from the industry alone, so a gift box people order online
+  // was told to "Find it near you". The owner has already described how ordering works; that is
+  // the one place that actually knows. Unanswered, it falls back to the industry's wording.
+  var HOW = [
+    [/\bwhatsapp\b/i,                              "WhatsApp us to order"],
+    [/\b(dm|direct message|instagram)\b/i,         "DM to order"],
+    [/\b(link in bio|website|online|our site|web ?site|shop online|add to cart|checkout)\b/i, "Link in bio to order"],
+    [/\b(call|phone|ring us)\b/i,                  "Call us to order"],
+    [/\b(store|outlet|counter|stockist|near you|shelf)\b/i, ""],   // "" = the industry knows better
+    [/\b(message|text|write to us|enquire|enquiry)\b/i, "Message us to order"]
+  ];
+  function ctaFor(I, raw) {
+    // The raw facts, not the filled-in ones: an untouched field comes back as a placeholder, and
+    // reading "[item] – [price]" as evidence of how people order is how this went wrong once.
+    var s = ((raw && raw.steps) || "") + " " + ((raw && raw.menu) || "") + " " + ((raw && raw.prod) || "");
+    if (!s.trim()) return I.cta;
+    for (var i = 0; i < HOW.length; i++) if (HOW[i][0].test(s)) return HOW[i][1] || I.cta;
+    return (raw && raw.steps) ? "Message us to order" : I.cta;
   }
 
   function lookFor(t, ind, si) {
@@ -274,20 +324,24 @@
       default: return hook + "\n\n" + lines.join(" ") + "\n\n👉 " + cta + tail;
     }
   }
-  function cap(pl, x, t, ind, vi) {
+  function cap(pl, x, t, ind, vi, F) {
     vi = vi || 0;
     var I = IND[ind] || IND.general, tags = tagsFor(pl, t), extra = PL[pl].tags ? (I.tags || "").split(/\s+/).filter(Boolean).slice(0, 2) : [], all = tags.concat(extra).join(" ");
     var lines = String(x.body || "").split(/(?<=[.!?])\s+/)
       .map(function (l) { return l.trim(); })
       .filter(function (l) { return l && l !== "." && /[\p{L}\p{N}]/u.test(l); })   // a blank entry in a list left "— ."
       .slice(0, 3), cat = t[1];
-    // The filler used to be one fixed sentence per category, so it repeated down the whole deck.
-    var FILL_BRAND = ["Made slowly, and honestly.", "Small batch, made to last.", "The details are the point.",
-                      "Made by people, not a machine.", "Nothing in it we would not use ourselves."];
+    // A caption short of a line used to be padded with a stock sentence: "Small batch, made to
+    // last", "Made slowly, and honestly". Those are product claims, and Debut has no idea whether
+    // they are true of this business. The padding now comes from what the owner typed under
+    // "What is true about it", and where that is still blank it stays a visible placeholder.
     var FILL_END = ["Tell us what you would love to see next.", "Ask us anything in the comments.",
                     "Tell us who you are buying for.", "Questions? We answer every message.",
                     "What would you want us to make next?"];
-    if (lines.length < 2) lines.push(cat === "Brand" ? FILL_BRAND[vi % FILL_BRAND.length] : "Made for " + t[5] + ", so every detail counts.");
+    if (lines.length < 2) {
+      var own = (F && F.feats ? F.feats.split(";") : []).map(function (s) { return s.trim(); }).filter(Boolean);
+      if (own.length) lines.push(own[vi % own.length].replace(/\.?$/, "."));
+    }
     if (lines.length < 3) lines.push(cat === "Sale" || cat === "Promo" ? "Limited time, so do not leave it to the last minute."
       : cat === "Festival" ? "Order early so it reaches you in time." : FILL_END[vi % FILL_END.length]);
     var bullets = lines.map(function (l, i) { return BUL[i % 3] + " " + l; }).join("\n");
@@ -327,13 +381,20 @@
   TPL.build = function (pl, ti, si, B, dateIso, ind, facts) {
     var t = Array.isArray(ti) ? ti : T[ti], s = ST[si], I = IND[ind] || IND.general, w = (t[1] === "Brand") ? t[4] : (ind && ind !== "general" ? I.w : t[4]);
     var F = factsOf(facts);
-    var tt = { n: t[0], c: t[1], e: t[2], t: t[3], w: w, g: t[5], I: I, cta: I.cta, prod: F.prod, proof: F.proof, tips: F.tips, price: F.price, rev: F.rev, revwho: F.revwho, feats: F.feats, menu: F.menu, steps: F.steps, nums: F.nums, code: F.code, off: F.off }; tt[3] = t[3]; tt[0] = t[0];
+    var tt = { n: t[0], c: t[1], e: t[2], t: t[3], w: w, g: t[5], I: I, cta: ctaFor(I, facts), prod: F.prod, proof: F.proof, tips: F.tips, why: F.why, price: F.price, rev: F.rev, revwho: F.revwho, rating: F.rating, feats: F.feats, menu: F.menu, steps: F.steps, nums: F.nums, code: F.code, off: F.off, ask: F.ask, answer: F.answer }; tt[3] = t[3]; tt[0] = t[0];
+    // " for <topic>" only makes sense when the topic is an occasion. On the launch deck the topic
+    // IS the thing being launched, and "our gift box for Kulhad Gift Box" is how a template shows
+    // through the writing.
+    tt.fo = "";
     if (Array.isArray(ti)) { tt.prod = t[4]; tt.w = t[4]; }
+    else tt.fo = " for " + t[0];
     var x = s[3](tt, B, nice(dateIso)), k = kindFor(pl, s[2]), look = lookFor(t, ind, si);
     x.slides.forEach(function (sl, i) { if (ind && ind !== "general" && sl.layout === "cta" && /^(Order now|Be next|Find out more|Want one\?|Want the after\?|Join them|Easy|Be this person)$/.test(sl.headline)) sl.headline = I.cta; sl.look = look; if (!sl.emoji && (sl.layout === "cover" || sl.layout === "offer")) sl.emoji = t[2]; });
-    return { kind: k, slides: x.slides, caption: cap(pl, x, t, ind, si), tags: tagsFor(pl, t), title: t[0] + ": " + s[1], channel: pl, look: look };
+    return { kind: k, slides: x.slides, caption: cap(pl, x, t, ind, si, F), tags: tagsFor(pl, t), title: t[0] + ": " + s[1], channel: pl, look: look };
   };
   TPL.LOOK = LOOK;
+  // The structure table, so a check can walk every template rather than the few on screen.
+  TPL.ST = ST;
   TPL.siOf = function (key) { for (var i = 0; i < ST.length; i++) if (ST[i][0] === key) return i; return -1; };
   var ALT = [["deepavali", "Diwali"], ["diwali", "Diwali"], ["dhanteras", "Dhanteras"], ["holi", "Holi"], ["raksha", "Raksha Bandhan"], ["rakhi", "Raksha Bandhan"], ["eid", "Eid"], ["navratri", "Navratri"], ["navaratri", "Navratri"], ["dussehra", "Dussehra"], ["vijayadashami", "Dussehra"], ["ganesh", "Ganesh Chaturthi"], ["onam", "Onam"], ["pongal", "Pongal"], ["lohri", "Lohri"], ["sankranti", "Makar Sankranti"], ["christmas", "Christmas"], ["new year", "New Year"], ["valentine", "Valentine's Day"], ["republic", "Republic Day"], ["independence", "Independence Day"], ["women", "Women's Day"], ["mother", "Mother's Day"], ["father", "Father's Day"], ["teacher", "Teachers' Day"], ["children", "Children's Day"], ["friendship", "Friendship Day"], ["karwa", "Karwa Chauth"], ["bhai dooj", "Bhai Dooj"], ["durga", "Durga Puja"], ["baisakhi", "Baisakhi"], ["ugadi", "Ugadi"], ["black friday", "Black Friday"], ["sale", "Flash sale"], ["launch", "New launch"], ["giveaway", "Giveaway"]];
   TPL.topicFor = function (name) {

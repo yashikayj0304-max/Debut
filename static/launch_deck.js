@@ -34,11 +34,25 @@
     AUDIENCE.forEach(function (a) { if (a[0].test(text)) out = out.concat(a[1].split(" ")); });
     return out.slice(0, 4);
   }
-  function tagsFor(phase, text, base) {
-    var seen = {}, out = [];
-    (PHASE_TAGS[phase] || "").split(" ").concat(audienceTags(text), base || [])
-      .forEach(function (t) { t = (t || "").trim(); if (t && t.charAt(0) === "#" && !seen[t.toLowerCase()]) { seen[t.toLowerCase()] = 1; out.push(t); } });
-    return out.slice(0, 7);
+  // The Create studio warns above 5 hashtags on Instagram and 3 on LinkedIn, and the deck was
+  // handing out 6 and 7 — the app going over its own advice. Same limits here, and the set is
+  // rotated piece by piece so a week of posts does not carry one identical block of tags.
+  var TAG_LIMIT = { LinkedIn: 3, Instagram: 5, "X / Twitter": 3, "X": 3 };
+  function limitFor(chan) { return TAG_LIMIT[chan] || 5; }
+  function tagsFor(phase, text, base, n, chan) {
+    n = n || 0;
+    var lim = limitFor(chan), seen = {}, pool = [], ph = (PHASE_TAGS[phase] || "").split(" ").filter(Boolean);
+    function add(list, into) {
+      list.forEach(function (t) {
+        t = (t || "").trim();
+        if (t && t.charAt(0) === "#" && !seen[t.toLowerCase()]) { seen[t.toLowerCase()] = 1; into.push(t); }
+      });
+    }
+    var out = [];
+    add(ph.length ? [ph[n % ph.length]] : [], out);       // one phase tag, a different one each time
+    add(audienceTags(text).concat(base || []), pool);
+    for (var i = 0; i < pool.length && out.length < lim; i++) out.push(pool[(n * 2 + i) % pool.length]);
+    return out.slice(0, lim);
   }
   var ICON = { post: "🖼️", carousel: "🎠", reel: "🎬", story: "📱" }, DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   function addDays(iso, d) { var t = new Date(iso + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + d); return t.toISOString().slice(0, 10); }
@@ -66,11 +80,44 @@
       var si = TP.siOf(p[2]), b = TP.build(pl, topic, si, C.brand, "", C.ind, C.facts), date = addDays(day, p[0]);
       if (date < tomorrow()) { date = tomorrow(); clamped++; }
       b.slides.forEach(function (sl) { sl.look = look === "brand" ? sl.look : look; });
-      var tags = tagsFor(p[1], brief, b.tags);
+      var tags = tagsFor(p[1], brief, b.tags, i, pl);
       var cap = b.caption.replace(/\n+#[^\n]*$/, "").trim();
       return { n: i, off: p[0], phase: p[1], date: date, kind: b.kind, channel: pl, title: p[3] + ": " + name, caption: cap, hashtags: tags, slides: b.slides, theme: look === "brand" ? "brand" : "auto", size: "", trans: i % 3 ? "push" : "zoom" };
     });
+    // The slide text is drawn on a canvas, so nothing can read it back off the page. This hands
+    // it to the checks that make sure no price, review or claim appears that the owner never typed.
+    window.__deck = DECK;
+    LAST = { clamped: clamped, name: name, day: day };
     show(clamped, name, day);
+    writeItProperly(brief, pl);
+  }
+  var LAST = { clamped: 0, name: "", day: "" };
+  // The templates give everyone a deck in half a second. This asks Deb to write the same fifteen
+  // pieces in the brand's own words, and swaps in whatever comes back clean. It runs after the
+  // deck is already on screen, so a slow or missing answer costs the person nothing.
+  function writeItProperly(brief, pl) {
+    if (!C.ai || !DECK.length) return;
+    // On a free plan only the first few pieces are readable, so only those are worth credits.
+    var want = DECK.slice(0, C.paid ? DECK.length : FREE_SHOWN);
+    var st = $("ld-ai"); if (st) { st.hidden = false; st.textContent = "✨ Deb is rewriting these in your own words…"; }
+    fetch("/launch-deck/write", {
+      method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json", "X-CSRFToken": window.CSRF || "" },
+      body: JSON.stringify({ brief: brief, plat: pl, pieces: want.map(function (d) {
+        return { phase: d.phase, label: d.title, kind: d.kind, date: d.date, caption: d.caption }; }) })
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!st) return;
+      if (!j.pieces) { st.textContent = j.error || "Deb could not rewrite these, so these are the built-in ones."; return; }
+      var n = 0;
+      DECK.forEach(function (d, i) {
+        var got = j.pieces[String(i)];
+        if (!got) return;
+        d.caption = got.caption; if (got.title) d.title = got.title; n++;
+      });
+      st.textContent = n + " of " + want.length + " written for you by Deb"
+        + (j.refused ? ", and " + j.refused + " kept as the template because the draft slipped in details that are not yours" : "") + ".";
+      show(LAST.clamped, LAST.name, LAST.day);
+    }).catch(function () { if (st) st.textContent = "Deb could not rewrite these, so these are the built-in ones."; });
   }
   function counts() { var c = { reel: 0, carousel: 0, post: 0, story: 0 }; DECK.forEach(function (d) { c[d.kind]++; }); return c; }
   // Anything still in square brackets is something Debut had to leave for the person to fill in.

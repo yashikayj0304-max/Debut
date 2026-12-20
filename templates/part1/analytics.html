@@ -22,6 +22,58 @@
 </tbody></table>{% endif %}
 {% if ig_tips %}<ul class="ig-tips" style="margin-top:14px">{% for t in ig_tips %}<li><b>{{ t.text }}</b><small>{{ t.why }}</small></li>{% endfor %}</ul>{% endif %}
 {% endif %}</div>{% endif %}
+
+<div class="card" id="weekly">
+<div class="ig-h"><b>🗓️ Your week, collected for you</b>{% if week and week.change is not none %}<span class="pill{{ ' good' if week.change >= 0 else ' bad' }}">{{ '+' if week.change >= 0 }}{{ week.change }}% reach</span>{% endif %}</div>
+{% if week %}
+<p class="muted" style="margin:6px 0 10px">Week of {{ week.start }} · collected {{ week.made_at }}</p>
+<div class="ig-nums">
+<div><b>{{ "{:,}".format(week.reach) }}</b><small>reach{% if week.prev_reach %} · was {{ "{:,}".format(week.prev_reach) }}{% endif %}</small></div>
+<div><b>{{ week.posts }}</b><small>posts{% if week.prev_posts %} · was {{ week.prev_posts }}{% endif %}</small></div>
+<div><b>{{ week.saves }}</b><small>saves{% if week.prev_saves %} · was {{ week.prev_saves }}{% endif %}</small></div>
+<div><b>{{ week.shares }}</b><small>shares{% if week.prev_shares %} · was {{ week.prev_shares }}{% endif %}</small></div>
+</div>
+{% if week.best %}<p style="margin:10px 0 0">Best piece that week: <b>{{ week.best|truncate(60, true, '…') }}</b></p>{% endif %}
+{% if week.advice %}<ul class="ig-tips" style="margin-top:12px">{% for t in week.advice %}<li><b>{{ t.text }}</b><small>{{ t.why }}</small></li>{% endfor %}</ul>{% endif %}
+{% if weeks|length > 1 %}<details style="margin-top:10px"><summary class="muted">Earlier weeks ({{ weeks|length - 1 }})</summary>
+<table class="mini" style="margin-top:8px"><tbody>{% for w in weeks[1:] %}<tr><td>{{ w.start }}</td><td class="num">{{ "{:,}".format(w.reach) }}</td><td class="muted">{{ w.posts }} post{{ '' if w.posts == 1 else 's' }}</td></tr>{% endfor %}</tbody></table></details>{% endif %}
+{% else %}
+<p class="muted" style="margin:6px 0 10px">No week has been collected yet. Once Instagram is connected and something has gone out, a review lands here every Monday morning — nothing to remember, nothing to press.</p>
+{% endif %}
+<form method="post" action="{{ url_for('analytics_weekly') }}" style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<label style="display:inline-flex;align-items:center;gap:8px;white-space:nowrap;font-weight:600;cursor:pointer"><input type="checkbox" name="auto" value="1"{% if auto_on %} checked{% endif %} onchange="this.form.querySelector('[name=do]').value='';this.form.submit()"> Collect this every week</label>
+<input type="hidden" name="do" value="">
+<button class="btn ghost sm" type="submit" onclick="this.form.querySelector('[name=do]').value='now'">Collect now</button>
+</form>
+<p class="muted" style="margin:8px 0 0;font-size:13px">Every number here came from Instagram's own reporting on this account, or from numbers you typed in yourself below. Weeks with nothing published are skipped rather than filled in.</p>
+</div>
+
+<div class="card" id="bynumbers">
+<div class="ig-h"><b>✍️ Put in the numbers yourself</b></div>
+<p class="muted" style="margin:6px 0 12px">Debut can only read the numbers for posts it published for you on a connected account. For anything you posted by hand — or posted to LinkedIn — copy the figures off the app and they count the same: towards this page, your weekly review, and what Debut suggests next.</p>
+{% if manual_posts %}
+<form method="post" action="{{ url_for('analytics_numbers') }}" class="mn-form">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<div class="mn-row">
+<label class="mn-wide">Which post
+<select name="content_id" required>{% for p in manual_posts %}<option value="{{ p.id }}"{% if p.has %} data-has="1"{% endif %}>{{ p.when }} · {{ p.title|truncate(46, true, '…') }}{% if p.has %} (already has numbers){% endif %}</option>{% endfor %}</select></label>
+<label>Where
+<select name="platform">{% for v, l in [('instagram','Instagram'),('facebook','Facebook'),('linkedin','LinkedIn'),('other','Somewhere else')] %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></label>
+</div>
+<div class="mn-row">
+{% for k, l in [('reach','Reach'),('views','Views'),('likes','Likes'),('comments','Comments'),('saves','Saves'),('shares','Shares')] %}
+<label>{{ l }}<input type="number" name="{{ k }}" min="0" step="1" inputmode="numeric" placeholder="0"></label>
+{% endfor %}
+</div>
+<button class="btn sm">Save these numbers</button>
+<small class="muted" style="display:block;margin-top:8px">Leave a box empty if that app does not report it. Saving again for the same post replaces what you put in before.</small>
+</form>
+{% else %}
+<p class="muted">Nothing is marked published yet. Mark a post published on the calendar and it will show up here.</p>
+{% endif %}
+</div>
+
 {% if works %}<div class="card">
 <b>🧠 What you said about your posts</b> <span class="muted">— your own three-tap ratings, including posts that never went out through Debut</span>
 {% if not works.enough %}<p class="muted" style="margin:6px 0 0">{{ works_line }}</p>

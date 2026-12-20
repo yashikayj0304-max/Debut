@@ -99,7 +99,7 @@ def studio():
                logo=g.ws["logo_url"] or "", today=S.today().isoformat(), kd=kd, rizz=__import__("voice").tn("rizz"), saved=saved, facts=brand_facts(g.ws), rid=item["id"] if item else 0, title=item["title"] if item else "",
                channel=item["channel"] if item else "", date=item["publish_date"] if item else "", caption=item["copy"] if item else "", demo=_is_demo(),
                goal=_trim(request.args.get("goal"), 140), offer=_trim(request.args.get("offer"), 80), kind=request.args.get("kind") if request.args.get("kind") in KINDS else "carousel",
-               post=bool(request.args.get("post")) and bool(item), status=item["status"] if item else "", hashtags=item["hashtags"] if item else "", ideas=[c["title"] for c in suggestions(W(), g.ws["industry"], S.today())[:3]], canwrite=g.role not in ("viewer", "client"), ai=bool(C.ANTHROPIC_API_KEY) and not _is_demo())
+               post=bool(request.args.get("post")) and bool(item), status=item["status"] if item else "", hashtags=item["hashtags"] if item else "", ideas=[c["title"] for c in suggestions(W(), g.ws["industry"], S.today())[:3]], canwrite=g.role not in ("viewer", "client"), ai=C.ai_live("studio") and not _is_demo())
     import modules as MOD
     import insights as _ins
     return render_template("studio.html", cfg=cfg, ind=ind, kinds=KINDS, chans=MOD.CHANNELS,
@@ -117,10 +117,10 @@ def draft():
     brand = g.ws["name"].replace(" (demo)", "")
     out = None
     note = ""
-    if C.ANTHROPIC_API_KEY and not _is_demo() and d.get("ai", True):
+    if C.ai_live("studio") and not _is_demo() and d.get("ai", True):
         import views
         cost = C.AI_COST.get("studio", 2)
-        err, used, limit = views.ai_guard(cost)
+        err, used, limit = views.ai_guard(cost, "studio")
         if err:
             note = "AI credits or limits stopped the smart draft, so this is the built-in template."
         else:
@@ -190,7 +190,11 @@ def save():
         for n in range(1, reps + 1):     # repeat weekly: same design, later dates, so a series is one save
             ins("content_items", dict(workspace_id=W(), status="Planned", **dict(rec, publish_date=(d0 + dt.timedelta(days=7 * n)).isoformat())))
     S.audit("studio_save", f"content_items#{rid} “{title}” ({kind}, {chan}, {date})")
-    return jsonify(ok=True, id=rid, url=url_for("calendar_view"))
+    # A straight link to this piece's publishing controls. Saving used to end at "open calendar",
+    # from where posting it meant finding the item, opening it and scrolling: four steps to reach a
+    # button that already existed.
+    return jsonify(ok=True, id=rid, url=url_for("calendar_view"),
+                   pub_url=url_for("m_edit", key="content_items", rid=rid) + "#publish")
 
 
 # ---------------------------------------------------------------- promotions
@@ -297,15 +301,12 @@ def done():
     if not row:
         abort(404)
     ex("UPDATE content_items SET status='Published' WHERE id=? AND workspace_id=?", (rid, W()))
-    logged = 0
-    for metric in ("Reach", "Likes", "Saves"):
-        try:
-            v = float(d.get(metric.lower()))
-        except (TypeError, ValueError):
-            continue
-        if 0 <= v < 1e9:
-            ins("kpis", dict(workspace_id=W(), metric=metric, channel=row["channel"] or "", period=S.today().isoformat(), value=str(v), campaign="", notes=f"From post: {row['title']}"[:200]))
-            logged += 1
+    # These are how one post did, so they belong with every other post's figures rather than in the
+    # Results Log beside followers and orders. Logged here they used to be invisible to the weekly
+    # review, to what-works, and to everything the planner learns from.
+    import insights as _ins
+    logged = 1 if _ins.record_post(W(), rid, {k: d.get(k) for k in _ins.POST_METRICS},
+                                   row["channel"] or "") else 0
     S.audit("studio_done", f"{rid} logged {logged}")
     return jsonify(ok=True, logged=logged, streak=_streak_now())
 
@@ -390,7 +391,11 @@ FACT_FIELDS = (
     ("proof", 60, "A real number you can stand behind", "300+ wedding orders"),
     ("rev", 240, "A real review, in the customer's words", "We gave these as return gifts and guests asked where we got them."),
     ("revwho", 60, "Who said it", "Ritu, Jaipur"),
+    ("rating", 12, "Your star rating, if you have one", "4.8"),
     ("feats", 200, "What is true about it, separated by ;", "Hand-thrown clay kulhads;Loose-leaf masala chai;Packed to gift"),
+    ("why", 240, "Reasons to choose you, separated by ;", "Thrown by one potter in Khurja;Chai blended for us, not bought in;We name-tag every box"),
+    ("ask", 140, "A question customers keep asking", "Do you deliver outside Delhi?"),
+    ("answer", 300, "Your answer to it", "Yes \u2014 anywhere in India, 3 to 5 days by courier."),
     ("nums", 200, "Three real numbers, separated by ;", "300+ wedding orders;4.8★ on Google;Ships in 3 days"),
     ("menu", 240, "Your price list, separated by ;", "Gift box - ₹899;Twin box - ₹1,599;Bulk 25+ - on request"),
     ("steps", 240, "How ordering works, separated by ;", "Tell us how many;We confirm the date;We pack and ship;It reaches you"),
@@ -424,6 +429,132 @@ def save_facts():
     return redirect(request.form.get("next") or url_for("studio.launch_deck"))
 
 
+# ---------------------------------------------------------------- the deck, written rather than assembled
+# Claude writes the fifteen pieces from the brief, so a chai gift box for weddings sounds like one
+# instead of like a template with a name dropped into it. The templates stay as the floor: no key,
+# no credits, a malformed answer or an answer that fails the checks below, and the person still
+# gets a usable deck.
+#
+# Nothing here trusts the model with facts. Anything that looks like a price, a percentage, a
+# count, a rating or a discount code has to appear in what the owner actually typed, and every
+# placeholder the template left must come back untouched. A piece that breaks either rule is
+# thrown away and its template version kept. A model that writes well is still a model that will
+# cheerfully invent "₹499" to finish a sentence, and that one goes out on a real brand's feed.
+RISKY = re.compile(
+    r"(?:₹|Rs\.?\s?)\s?[\d,]+(?:\.\d+)?"                                   # ₹899, Rs 1,599
+    r"|\b\d[\d,.]*\s*(?:%|per\s?cent)"                                      # 20%
+    r"|\b\d[\d,.]*\s*\+?\s*(?:lakh|crore|million|k\b)"                      # 1 lakh+, 10k
+    # A few filler words are allowed between the figure and its noun. "9,000 families" was caught
+    # but "4.9 by our customers" was not, so the commonest invented number of all - a rating with
+    # "by our" or "from happy" in the middle of it - went up on the wall as though it were true.
+    r"|\b\d[\d,.]*\s*\+?\s*(?:\w+\s+){0,3}(?:customers?|orders?|sold|users?|reviews?|ratings?|clients?|families|weddings|boxes|pieces)"
+    r"|\b\d(?:\.\d)?\s*(?:★|stars?\b)"                                      # 4.8★
+    r"|\b\d(?:\.\d)?\s*(?:out\s*of|/)\s*5\b"                                # 4.9 out of 5, 4.9/5
+    r"|\b(?:rated|rating|average|avg\.?)\s+(?:at\s+)?\d[\d,.]*"             # rated 4.9
+    r"|★"
+    r"|\b[A-Z]{3,}\d{1,4}\b",                                               # SHAADI10
+    re.I)
+PLACEHOLDER = re.compile(r"\[[^\]]{2,60}\]")
+
+
+def _norm(s):
+    return re.sub(r"[\s,]+", "", str(s or "")).lower()
+
+
+def _invented(text, allowed):
+    """Figures in `text` that are nowhere in what the owner gave us."""
+    return [m for m in RISKY.findall(text or "") if _norm(m) not in allowed]
+
+
+def _deck_allowed(facts, brief, brand):
+    """Every figure the owner has actually stated, flattened for comparison."""
+    blob = " ".join([brief or "", brand or ""] + [str(v) for v in (facts or {}).values()])
+    out = {_norm(m) for m in RISKY.findall(blob)}
+    out.update(_norm(x) for x in re.findall(r"[^\s;]+", blob))
+    return out
+
+
+@bp.route("/launch-deck/write", methods=["POST"])
+def launch_deck_write():
+    """Rewrites the deck's captions in the brand's own words. Falls back silently to the templates."""
+    if g.role == "client":
+        abort(403)
+    if _is_demo():
+        return jsonify(error="Deb writes the deck for your own workspace — the demo uses the built-in templates.", demo=True), 403
+    d = S.jbody()
+    brief = _trim(d.get("brief"), 300)
+    pieces = d.get("pieces") if isinstance(d.get("pieces"), list) else []
+    if not brief or not pieces:
+        return jsonify(error="Type what you are launching first."), 400
+    pieces = [p for p in pieces[:20] if isinstance(p, dict)]
+    import views as V
+    # A free plan can only read the first few pieces, so it is only charged for those.
+    cost = C.AI_COST.get("deck", 4) if len(pieces) > 5 else 1
+    err, used, limit = V.ai_guard(cost, "launch_deck")
+    if err:
+        return err
+    facts = brand_facts(g.ws)
+    brand = g.ws["name"].replace(" (demo)", "")
+    ind = IND.get(g.ws["industry"])
+    voice, lang = (g.ws["ai_voice"] or ""), (g.ws["ai_lang"] or "English")
+    known = "\n".join(f"- {label}: {facts[key]}" for key, _n, label, _e in FACT_FIELDS if facts.get(key)) or "- nothing yet"
+    plan = "\n".join(
+        f'{i}. {_trim(p.get("phase"), 30)} | {_trim(p.get("label"), 40)} | {_trim(p.get("kind"), 12)} | {_trim(p.get("date"), 12)}'
+        f' | placeholders that must survive: {" ".join(PLACEHOLDER.findall(p.get("caption") or "")) or "none"}'
+        for i, p in enumerate(pieces))
+    prompt = (
+        f"Write the captions for a {len(pieces)}-piece Instagram launch run for an Indian small business.\n\n"
+        f"BRAND: {brand}\nINDUSTRY: {ind['label']}\nCHANNEL: {_trim(d.get('plat'), 30) or 'Instagram'}\n"
+        f"BRAND VOICE: {voice or 'warm, plain-spoken, a little playful; no corporate words'}\nWRITE IN: {lang}\n\n"
+        f"WHAT THEY ARE LAUNCHING, in their words: {brief}\n\n"
+        f"WHAT IS TRUE ABOUT THIS BUSINESS (the ONLY facts you may state):\n{known}\n\n"
+        f"THE RUN — one caption per line number, in this order:\n{plan}\n\n"
+        "RULES, in order of importance:\n"
+        "1. Never state a price, discount, percentage, sales figure, order count, rating, star or "
+        "discount code that is not in the list above, word for word. If a piece needs one that is "
+        "missing, copy the square-bracket placeholder shown for that line EXACTLY, brackets and all.\n"
+        "2. Use the real words of the thing being launched — the material, the occasion, the "
+        "ingredient, what it is for. A caption that would fit any product is a failed caption.\n"
+        "3. Each caption is different in shape as well as words: some open on a question, some on a "
+        "scene, some on one short line. Do not end every one the same way.\n"
+        "4. Hook in the first 120 characters. Then the substance. Then one clear ask.\n"
+        "5. No hashtags inside the caption; they are added separately.\n"
+        "6. Respect the phase: a tease must not announce, launch day must not say coming soon.\n\n"
+        'Return ONLY JSON: {"pieces":[{"i":0,"title":"max 8 words","caption":"the caption"}]} '
+        f"with one entry per line 0 to {len(pieces) - 1}.")
+    try:
+        text, _ = V.claude_call(SYSTEM, prompt, 7000)
+        m = re.search(r"\{.*\}", text, re.S)
+        got = json.loads(m.group(0)) if m else {}
+        rows = got.get("pieces") if isinstance(got.get("pieces"), list) else []
+    except Exception:
+        return jsonify(error="The smart draft did not come back. The deck below is the built-in one; no credits were used.", soft=True), 200
+    allowed = _deck_allowed(facts, brief, brand)
+    out, refused = {}, 0
+    for r in rows:
+        if not isinstance(r, dict):
+            continue
+        try:
+            i = int(r.get("i"))
+        except (TypeError, ValueError):
+            continue
+        if not 0 <= i < len(pieces):
+            continue
+        cap, ti = _trim(r.get("caption"), 2200), _trim(r.get("title"), 90)
+        if not cap:
+            continue
+        must = set(PLACEHOLDER.findall(pieces[i].get("caption") or ""))
+        if _invented(cap + " " + ti, allowed) or (must - set(PLACEHOLDER.findall(cap))):
+            refused += 1
+            continue
+        out[str(i)] = dict(title=ti or _trim(pieces[i].get("label"), 90), caption=cap)
+    if not out:
+        return jsonify(error="The draft came back with details that are not yours, so Debut kept the "
+                             "built-in deck. No credits were used.", soft=True), 200
+    ins("ai_usage", dict(workspace_id=W(), user_id=g.user["id"], task="deck", credits=cost, month=S.month_key()))
+    return jsonify(pieces=out, refused=refused, used=used + cost, limit=limit)
+
+
 # ---------------------------------------------------------------- launch deck (paid)
 @bp.route("/launch-deck")
 def launch_deck():
@@ -432,7 +563,8 @@ def launch_deck():
     brand = S.brand_shades(g.ws)
     cfg = dict(ind=g.ws["industry"] or "general", brand=g.ws["name"].replace(" (demo)", ""), pri=(brand or {}).get("pri") or g.ws["brand_color"] or "#6a3df0", sec=g.ws["secondary_color"] or "#ff4f9a",
                logo=g.ws["logo_url"] or "", today=S.today().isoformat(), paid=S.feature_ok(g.ws, "launch_deck"), canwrite=g.role not in ("viewer",) and not _is_demo(),
-               prefill=_trim(request.args.get("name"), 80), facts=brand_facts(g.ws))
+               prefill=_trim(request.args.get("name"), 80), facts=brand_facts(g.ws),
+               ai=C.ai_live("launch_deck") and not _is_demo() and g.role != "client")
     import modules as MOD
     return render_template("launch_deck.html", cfg=cfg, chans=MOD.CHANNELS, plan_name=S.plan_of(g.ws)["name"],
                            fact_fields=FACT_FIELDS, facts=brand_facts(g.ws), missing=facts_missing(g.ws))
@@ -477,3 +609,118 @@ def launch_deck_create():
         out.append(dict(id=rid, title=title, date=date, kind=kind, url=url_for("studio.studio", item=rid)))
     S.audit("launch_deck", f"Launch deck “{camp}”: {len(out)} posts added to the calendar")
     return jsonify(ok=True, items=out, calendar=url_for("calendar_view"))
+
+
+# ------------------------------------------------------------- rewriting a template in the brand's own words
+@bp.route("/studio/rewrite", methods=["POST"])
+def studio_rewrite():
+    """Rewrite a template's words for this business, keeping the design exactly as it is.
+
+    The Launch Deck already writes in the brand's voice; the Create studio's templates did not, so
+    the thousand designs in the gallery all arrived filled in with the same stock phrasing and the
+    same shape of sentence. This sends the slides out as they stand and puts the returned words back
+    into the same slots, so nothing about the layout changes - only what it says.
+
+    The same guard as the deck applies: a figure the owner never gave us - a price, a discount, a
+    count of customers, a rating - means the whole slide is refused and the template's own words are
+    kept. A placeholder in square brackets must come back as a placeholder; it is not a hint.
+    """
+    if g.role in ("viewer", "client"):
+        abort(403)
+    if _is_demo():
+        return jsonify(error="Deb writes for your own workspace — the demo uses the built-in words.", demo=True), 403
+    # No key check here: ai_guard below does it. Checking first meant a switched-off feature
+    # answered 400 with no key and 404 with one, which told anyone poking at the endpoint whether
+    # the server had an API key configured. The same duplicate was removed from /api/ai and /api/ask.
+    d = S.jbody()
+    slides = d.get("slides") if isinstance(d.get("slides"), list) else []
+    slides = [s for s in slides[:12] if isinstance(s, dict)]
+    if not slides:
+        return jsonify(error="Pick a template first."), 400
+    import views as V
+    err, used, limit = V.ai_guard(C.AI_COST.get("studio", 2), "rewrite")
+    if err:
+        return err
+    facts = brand_facts(g.ws)
+    brand = g.ws["name"].replace(" (demo)", "")
+    ind = IND.get(g.ws["industry"])
+    voice, lang = (g.ws["ai_voice"] or ""), (g.ws["ai_lang"] or "English")
+    brief = _trim(d.get("goal"), 300)
+    known = "\n".join(f"- {label}: {facts[key]}" for key, _n, label, _e in FACT_FIELDS if facts.get(key)) or "- nothing yet"
+    body = "\n".join(
+        f'{i}. [{_trim(s.get("layout"), 20)}] headline: {_trim(s.get("headline"), 160)}'
+        f' | second line: {_trim(s.get("sub"), 200)}'
+        f' | placeholders that must survive: '
+        f'{" ".join(PLACEHOLDER.findall((s.get("headline") or "") + " " + (s.get("sub") or ""))) or "none"}'
+        for i, s in enumerate(slides))
+    prompt = (
+        f"Rewrite the words on these {len(slides)} design{'s' if len(slides) != 1 else ''} so they sound "
+        f"like this business wrote them, for an Indian small business posting on social media.\n\n"
+        f"BRAND: {brand}\nINDUSTRY: {ind['label']}\nCHANNEL: {_trim(d.get('channel'), 30) or 'Instagram'}\n"
+        f"BRAND VOICE: {voice or 'warm, plain-spoken, a little playful; no corporate words'}\nWRITE IN: {lang}\n\n"
+        f"WHAT THIS POST IS FOR, in their words: {brief or 'not stated'}\n\n"
+        f"WHAT IS TRUE ABOUT THIS BUSINESS (the ONLY facts you may state):\n{known}\n\n"
+        f"THE SLIDES, as they stand:\n{body}\n\n"
+        "RULES, in order of importance:\n"
+        "1. Never state a price, discount, percentage, sales figure, order count, rating, star or "
+        "code that is not in the list above, word for word. Where a slide needs one that is missing, "
+        "copy the square-bracket placeholder EXACTLY, brackets and all. A placeholder is a blank for "
+        "the owner to fill in, never a hint to invent around.\n"
+        "2. Keep each line roughly the length it is now. These sit in a fixed design: a headline that "
+        "doubles in length is set smaller and the design stops working.\n"
+        "3. Use the real words of this business — the material, the occasion, what it is for, who buys "
+        "it. Wording that would fit any shop in the country is a failure.\n"
+        "4. Keep the job of each slide. A step stays a step, a price tag stays a price tag, a question "
+        "stays a question.\n"
+        "5. No hashtags and no emoji; they are handled separately.\n\n"
+        'Return ONLY JSON: {"slides":[{"i":0,"headline":"...","sub":"..."}],"caption":"the post caption"} '
+        f"with one entry per slide 0 to {len(slides) - 1}.")
+    try:
+        text, _ = V.claude_call(SYSTEM, prompt, 4000)
+        m = re.search(r"\{.*\}", text, re.S)
+        if not m:
+            raise ValueError("no json in reply")
+        got = json.loads(m.group(0))
+        rows = got.get("slides") if isinstance(got.get("slides"), list) else []
+    except Exception:
+        # A reply that never parsed is not the same as a reply full of invented figures. Saying
+        # "details that are not yours" about a draft nobody could read sends the owner off to check
+        # facts that were never the problem.
+        return jsonify(error="The rewrite did not come back. The words below are the template's; no credits were used.",
+                       soft=True), 200
+    allowed = _deck_allowed(facts, brief, brand)
+    out, refused = {}, 0
+    for r in rows:
+        if not isinstance(r, dict):
+            continue
+        try:
+            i = int(r.get("i"))
+        except (TypeError, ValueError):
+            continue
+        if not 0 <= i < len(slides):
+            continue
+        head, sub = _trim(r.get("headline"), 160), _trim(r.get("sub"), 220)
+        if not (head or sub):
+            continue
+        src = (slides[i].get("headline") or "") + " " + (slides[i].get("sub") or "")
+        must = set(PLACEHOLDER.findall(src))
+        if _invented(head + " " + sub, allowed) or (must - set(PLACEHOLDER.findall(head + " " + sub))):
+            refused += 1
+            continue
+        out[str(i)] = dict(headline=head or _trim(slides[i].get("headline"), 160),
+                           sub=sub or _trim(slides[i].get("sub"), 220))
+    cap = _trim(got.get("caption"), 2200) if isinstance(got, dict) else ""
+    if cap and _invented(cap, allowed):
+        cap, refused = "", refused + 1
+    if not out and not cap:
+        return jsonify(error="The rewrite came back with details that are not yours, so Debut kept the "
+                             "template's words. Fill in your facts under “What is true about it” and try again.",
+                       soft=True), 200
+    # ai_guard only checks the allowance; something has to write the spend down. This did not, so
+    # the rewrite cost real tokens, reported "used" unchanged, and could be run again without
+    # limit. Recorded here rather than before the call so a refused or failed rewrite is free.
+    _cost = C.AI_COST.get("studio", 2)
+    S.ai_record(W(), "rewrite", _cost, g.user["id"])
+    used += _cost
+    S.audit("studio_rewrite", f"{len(out)} of {len(slides)} slides, {refused} refused")
+    return jsonify(ok=True, slides=out, caption=cap, refused=refused, used=used, limit=limit)

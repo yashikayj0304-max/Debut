@@ -11,12 +11,20 @@
 .linkbtn{background:none;border:0;color:var(--pri-d,var(--pri));text-decoration:underline;cursor:pointer;padding:0;font:inherit}
 .st>*{min-width:0}@media(max-width:1100px){.st{grid-template-columns:minmax(0,1fr)}.st-mid{order:-1}.st-stage canvas{max-height:56vh}}
 .pcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}.pcard h3{margin:0 0 4px}.pcard ul{padding-left:18px;margin:6px 0}.pcard .why{font-weight:700;color:var(--pri-d,var(--pri))}
+/* The cards in a row are already the same height - they are grid items. What was ragged was what is
+   inside them: one idea has four channels and the next has two, so "Plan this" sat at a different
+   height on every card in the row and the row read as three unfinished things. The buttons and the
+   margin check are pushed to the bottom edge, which is the same edge on all of them. */
+.pcard{display:flex;flex-direction:column}
+.pcard>.mcalc{margin-top:auto}
+.pcard>.mcalc+.st-row{margin-top:8px}
+.pcard>.st-row:last-child{margin-top:auto;padding-top:8px}
 .pcard .tags span{display:inline-block;background:var(--pri2,#eee);border-radius:999px;padding:2px 10px;margin:2px 4px 2px 0;font-size:12px;font-weight:600}
 .mcalc{background:var(--bg2,rgba(127,127,127,.08));border-radius:12px;padding:10px;margin:8px 0}.mcalc input{width:70px}.mcalc .out{font-weight:700;margin-top:6px}
 .cthumb{width:18px;height:22px;object-fit:cover;border-radius:3px;margin-right:5px;vertical-align:middle}
 .st-fmts{margin:6px 0;font-size:13px;line-height:2}.st-postbar{margin-bottom:14px;border-color:var(--pri)}.st-postbar input{width:110px}.st-vers details{border-bottom:1px solid var(--line,#eee);padding:6px 0}.st-vers textarea{width:100%;margin:6px 0}
 .igrid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;max-width:520px;margin:12px auto}.itile{position:relative;aspect-ratio:4/5;background:var(--card,#1b1433);border:1px dashed var(--line,#555);overflow:hidden;display:flex;align-items:center;justify-content:center;color:var(--ink,inherit);text-decoration:none}
-.itile img{width:100%;height:100%;object-fit:cover}.itile .ino{padding:8px;font-size:13px;text-align:center;opacity:.7}.itile small{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.72);color:#fff;font-size:11px;padding:3px 6px;text-shadow:0 1px 2px rgba(0,0,0,.6)}.itile.pub{border-style:solid}
+.itile img{width:100%;height:100%;object-fit:cover}.itile .ino{padding:8px;font-size:13px;text-align:center;opacity:.7}.itile small{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.72);color:#fff;font-size:12px;padding:3px 6px;text-shadow:0 1px 2px rgba(0,0,0,.6)}.itile.pub{border-style:solid}
 /* platform-first picker */
 .st-step{margin:0 0 14px}.st-step>b{display:inline-block;margin-bottom:6px}
 .st-chips{display:flex;gap:6px;flex-wrap:wrap}
@@ -45,5 +53,45 @@
 .st-chips .on::after,.st-chips [aria-pressed=true]::after{content:"✓";font-size:12px;margin-left:2px}
 .st-mid .st-row{justify-content:center}
 .igwrap{max-width:560px;margin:8px auto}.igprof{display:flex;gap:12px;align-items:center;margin:0 0 10px}.igav{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;font-weight:800;background:linear-gradient(135deg,var(--pri),var(--pri2,#c4b5fd));color:var(--on,#fff)}.igprof small{display:block;opacity:.7}
-.igrid{max-width:none!important;margin:0!important;gap:3px!important}.itile{cursor:pointer;text-decoration:none;color:inherit}.itile.nod .ino{display:grid;place-items:center;height:100%;gap:6px;align-content:center}.itile .ino em{font-style:normal;font-size:11px;opacity:.7;font-weight:700}
+.igrid{max-width:none!important;margin:0!important;gap:3px!important}.itile{cursor:pointer;text-decoration:none;color:inherit}.itile.nod .ino{display:grid;place-items:center;height:100%;gap:6px;align-content:center}.itile .ino em{font-style:normal;font-size:12px;opacity:.7;font-weight:700}
 .itile .ig-k{position:absolute;top:6px;right:8px;font-style:normal;font-size:14px;color:#fff;text-shadow:0 1px 3px #000a}.itile.dragging{opacity:.4}.itile.dropat{outline:3px solid var(--pri);outline-offset:-3px}.itile[draggable=true]{cursor:grab}
+
+/* ---------- the grid is the shape Instagram actually shows ----------
+
+   A profile grid crops every thumbnail to 3:4, whatever shape the post was. Debut designs feed
+   posts at 4:5 (1080x1350), which is right for the feed and wrong for the grid: Instagram takes a
+   strip off each side. The tiles were 4:5, so the one page whose job is to catch a trimmed logo
+   was showing the uncropped picture and could never catch anything.
+
+   Source: Instagram's 2025 profile-grid change, 3:4 (1012x1350) thumbnails. */
+.itile{aspect-ratio:3/4}
+.igwrap{max-width:720px}                      /* three 3:4 tiles read as a profile at this width */
+.igrid{gap:2px!important}                     /* Instagram's own gutter is hairline, not 4px */
+
+/* Showing the trim opens each tile back out to the 4:5 that was designed and shades the strips
+   Instagram takes, so what you lose is visible rather than described. */
+.igrid.showtrim .itile{aspect-ratio:4/5}
+.igrid.showtrim .itile::before,.igrid.showtrim .itile::after{content:"";position:absolute;top:0;bottom:0;
+  /* A 4:5 design is 0.8 of its height wide; the 3:4 grid keeps 0.75 of its height. So 6.25% of the
+     width goes, 3.125% off each side — thin, and the truth. Drawn wider it would be a better
+     warning and a worse preview, which is not a trade this page is allowed to make. */
+  width:3.125%;
+  background:repeating-linear-gradient(135deg,rgba(0,0,0,.55) 0 5px,rgba(0,0,0,.25) 5px 10px);
+  pointer-events:none;z-index:2}
+.igrid.showtrim .itile::before{left:0;border-right:1px solid rgba(255,255,255,.5)}
+.igrid.showtrim .itile::after{right:0;border-left:1px solid rgba(255,255,255,.5)}
+
+.igbar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;margin:0 0 8px}
+.igtog{display:inline-flex;gap:8px;align-items:center;font-weight:700;font-size:13.5px;cursor:pointer}
+.igtog input{accent-color:var(--pri);width:16px;height:16px}
+.igbar-n{font-size:12.5px}
+@media(max-width:640px){.igbar{gap:6px}.igbar-n{flex-basis:100%}}
+
+/* An open slot in the first nine. Quieter than a planned tile — it is not content, it is room for
+   content — and it says so rather than being left out, which made a profile of three posts look
+   finished. It is not draggable and carries no date. */
+.itile.igslot{border-style:dashed;opacity:.55;background:transparent}
+.itile.igslot:hover,.itile.igslot:focus-visible{opacity:1;border-color:var(--pri);background:color-mix(in srgb,var(--pri) 8%,transparent)}
+.itile.igslot .ino{display:grid;place-items:center;height:100%;gap:4px;align-content:center;font-size:22px;font-weight:700}
+.itile.igslot .ino em{font-size:12px;opacity:.85}
+.igfirst{text-align:center;margin:10px 0 0;font-size:12.5px}

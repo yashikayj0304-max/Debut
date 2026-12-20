@@ -5,8 +5,14 @@
 <div class="deb-menu"><button type="button" class="deb-ib" id="debMore" aria-label="More" aria-haspopup="true">⋮</button><div class="deb-mm" id="debMM" hidden><button type="button" id="debClear">🧹 Clear this chat</button><button type="button" id="debHide">🙈 Hide this bubble</button><small>Bring it back in Profile › Look and feel.</small></div></div>
 <button type="button" class="deb-ib" id="debX" aria-label="Close chat">✕</button></div>
 <div class="deb-log" id="debLog" aria-live="polite"></div>
-<div class="deb-chips" id="debChips"><a class="deb-link" href="{{ url_for('ai_studio') }}">✍️ Write with AI</a><a class="deb-link" href="{{ url_for('ideas') }}">💡 Get ideas</a><button type="button" data-k="due">📅 What's due?</button><button type="button" data-k="share">📲 Share my week</button><button type="button" data-k="sync">🔄 Sync calendar</button><button type="button" data-k="today">✨ What to post today?</button><button type="button" data-k="coming">🎉 What's coming up?</button><button type="button" data-k="howdid">📊 How did my posts do?</button><button type="button" data-k="flop">📉 Why did my post flop?</button></div>
-<form class="deb-in" id="debF"><input id="debQ" placeholder="Type a message" maxlength="300" autocomplete="off" aria-label="Your message"><button class="deb-send" aria-label="Send"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M2 21l21-9L2 3v7l15 2-15 2z"/></svg></button></form></div>
+{# Deb must not offer an action this plan cannot carry out: on a plan without AI credits the
+   "Write with AI" chip led straight to the 403 unlock page. Templates are the free way to start
+   from something already written, so that is what Deb offers instead. #}
+<div class="deb-chips" id="debChips">{% if "ai" in g.plan["features"] and g.plan["ai_credits"] > 0 %}<a class="deb-link" href="{{ url_for('ai_studio') }}">✍️ Write with AI</a>{% else %}<a class="deb-link" href="{{ url_for('templates_gallery') }}">🧩 Start from a template</a>{% endif %}<a class="deb-link" href="{{ url_for('ideas') }}">💡 Get ideas</a><button type="button" data-k="due">📅 What's due?</button><button type="button" data-k="share">📲 Share my week</button><button type="button" data-k="sync">🔄 Sync calendar</button><button type="button" data-k="today">✨ What to post today?</button><button type="button" data-k="coming">🎉 What's coming up?</button><button type="button" data-k="howdid">📊 How did my posts do?</button><button type="button" data-k="flop">📉 Why did my post flop?</button></div>
+{# The chips above answer from the workspace's own calendar and cost nothing. Only the free
+   text box asks the AI, so when that is switched off the box goes and the chips stay —
+   better than a box that takes a question and apologises. #}
+{% if ai_live("ask") %}<form class="deb-in" id="debF"><input id="debQ" placeholder="Type a message" maxlength="300" autocomplete="off" aria-label="Your message"><button class="deb-send" aria-label="Send"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M2 21l21-9L2 3v7l15 2-15 2z"/></svg></button></form>{% else %}<p class="deb-noask muted">Tap a question above — Deb answers from your own calendar and plan.</p>{% endif %}</div>
 <script>(function(){
 var f=document.getElementById("debFab"),p=document.getElementById("debPan"),l=document.getElementById("debLog"),KEY="debChat:{{ ws['id'] }}",HID="debOff",ERR={{ tn('err')|tojson }};
 function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);}catch(e){}return null;}
@@ -30,23 +36,27 @@ function paint(m,anim){var w=el("div","deb-row "+m.s);var b=el("div","deb-b "+m.
 var lastDay="";function stamp(ts){var d=day(ts);if(d!==lastDay){lastDay=d;var s=el("div","deb-day",d);l.appendChild(s);}}
 function push(m){m.t=Date.now();hist.push(m);hist=hist.slice(-40);ls(KEY,JSON.stringify(hist));stamp(m.t);return paint(m,true);}
 function typing(){var w=el("div","deb-row d");var b=el("div","deb-b d deb-typing");b.innerHTML="<i></i><i></i><i></i>";w.appendChild(b);l.appendChild(w);l.scrollTop=l.scrollHeight;return w;}
-function render(){l.innerHTML="";lastDay="";if(!hist.length){hist=[{s:"d",text:"Hey! 👋 I'm Deb. Ask me what's due, what to post today, or tap a button below.",t:Date.now()}];}hist.forEach(function(m){stamp(m.t);paint(m,false);});}
+function render(){l.innerHTML="";lastDay="";if(!hist.length){hist=[{s:"d",text:{% if ai_live("ask") %}"Hey! 👋 I'm Deb. Ask me what's due, what to post today, or tap a button below."{% else %}"Hey! 👋 I'm Deb. Tap a question below and I'll answer from your own calendar and plan."{% endif %},t:Date.now()}];}hist.forEach(function(m){stamp(m.t);paint(m,false);});}
 function reply(j){var m={s:"d",text:j.text||"",items:j.items,link:j.link,label:j.label,links:j.links};push(m);}
 function ask(label,run){push({s:"u",text:label});var t=typing();run().then(function(j){t.remove();reply(j);}).catch(function(){t.remove();push({s:"d",text:ERR});});}
 function quick(k,label){ask(label,function(){return fetch("/deb/quick?k="+k,{credentials:"same-origin"}).then(function(r){return r.json();});});}
-f.onclick=function(){p.hidden=!p.hidden;f.setAttribute("aria-expanded",!p.hidden);document.body.classList.toggle("debon",!p.hidden);if(!p.hidden){document.getElementById("debDot").hidden=true;ls("debSeen",String(Date.now()));l.scrollTop=l.scrollHeight;setTimeout(function(){document.getElementById("debQ").focus();},50);}};
+f.onclick=function(){p.hidden=!p.hidden;f.setAttribute("aria-expanded",!p.hidden);document.body.classList.toggle("debon",!p.hidden);if(!p.hidden){document.getElementById("debDot").hidden=true;ls("debSeen",String(Date.now()));l.scrollTop=l.scrollHeight;setTimeout(function(){var q=document.getElementById("debQ");if(q)q.focus();},50);}};
 document.getElementById("debX").onclick=function(){p.hidden=true;document.body.classList.remove("debon");f.setAttribute("aria-expanded","false");f.focus();};
 var mm=document.getElementById("debMM");document.getElementById("debMore").onclick=function(e){e.stopPropagation();mm.hidden=!mm.hidden;};document.addEventListener("click",function(){mm.hidden=true;});
 document.getElementById("debClear").onclick=function(){hist=[];ls(KEY,null);render();};
 document.getElementById("debHide").onclick=function(){ls(HID,"1");f.hidden=true;p.hidden=true;};
 document.querySelectorAll("#debChips [data-k]").forEach(function(b){b.onclick=function(){quick(b.dataset.k,b.textContent.replace(/^\S+\s/,""));};});
-document.getElementById("debF").onsubmit=function(e){e.preventDefault();var i=document.getElementById("debQ"),v=i.value.trim();if(!v)return;i.value="";
+var debForm=document.getElementById("debF"); if(debForm) debForm.onsubmit=function(e){e.preventDefault();var i=document.getElementById("debQ"),v=i.value.trim();if(!v)return;i.value="";
  ask(v,function(){return fetch("/api/ask",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-CSRFToken":window.CSRF},body:JSON.stringify({q:v})}).then(function(r){return r.json();}).then(function(j){if(j.text)return{text:j.text};
    var msg=(j.error&&/not configured/i.test(j.error))?"I can't chat freely yet (AI is off on this server), but the buttons below answer from your own calendar.":(j.error||ERR);
    var out={text:msg};
-   if(j.demo){out.items=["Here is the kind of answer you would get:","\u201cFor wedding season, post the gift box on a Sunday evening \u2014 that is when families plan together. Lead with the kulhads in hand, not the box.\u201d"];}
+   // "items" draws calendar cards and needs real post objects. The sample answer is prose, so it
+   // belongs in the text; handing it strings printed "undefined \u00b7 undefined" on dead buttons.
+   if(j.demo){out.text=msg+"\n\nHere is the kind of answer you would get:\n\u201cFor wedding season, post the gift box on a Sunday evening \u2014 that is when families plan together. Lead with the kulhads in hand, not the box.\u201d";out.link="/signup";out.label="Sign up free and ask her yourself";}
    return out;}).catch(function(){return{text:ERR};});});};
 render();
+// Fade the bubble back while the page is moving, so it stops covering what you are reading.
+(function(){var t;addEventListener("scroll",function(){if(!p.hidden)return;document.body.classList.add("scrolling");clearTimeout(t);t=setTimeout(function(){document.body.classList.remove("scrolling");},700);},{passive:true});})();
 // a gentle nudge: a dot on the bubble when something is due today and the chat has not been opened today
 (function(){var seen=+ls("debSeen")||0;if(new Date(seen).toDateString()===new Date().toDateString())return;fetch("/deb/quick?k=due",{credentials:"same-origin"}).then(function(r){return r.json();}).then(function(j){if(j.items&&j.items.length&&p.hidden)document.getElementById("debDot").hidden=false;}).catch(function(){});})();
 })();</script>{% endif %}

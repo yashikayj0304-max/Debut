@@ -87,7 +87,7 @@ function copyText(btn){var t=btn.getAttribute('data-copy')||'';var done=function
 function copyUtm(btn){var f=btn.closest('form'),v=f.querySelector('#u_full_url').value;if(!v){f.querySelector('#u_base_url').focus();return;}btn.setAttribute('data-copy',v);copyText(btn);}
 // ---------- quick-add overlay: loads a form fragment via fetch and shows it in a pop-up dialog with a close (✕), instead of navigating away ----------
 function _overlaySep(href){ return href.indexOf('?') === -1 ? '?' : '&'; }
-function openOverlay(href, backTo){
+function openOverlay(href, backTo, goto){
  var d=document.getElementById('overlayModal'),body=document.getElementById('overlayBody');
  // wait for the form before opening the box, so nothing empty flashes on click; only a slow load shows a small spinner
  var slow=setTimeout(function(){ if(!d.open){ body.innerHTML='<div class="ov-load"><i></i></div>'; d.showModal(); } },700);
@@ -96,6 +96,9 @@ function openOverlay(href, backTo){
   body.innerHTML=html;
   if(!d.open)d.showModal();  // calling showModal() while already open throws, so only open it once
   _bindOverlayForm(body);
+  // A link pointing at a section of the form - #publish, say - used to land at the top of it,
+  // because the overlay dropped the fragment and left the person to scroll for what they clicked.
+  if(goto){ var t=body.querySelector('#'+String(goto).replace(/^#/,'')); if(t){ try{t.scrollIntoView({block:'start'});}catch(x){t.scrollIntoView();} } }
  }).catch(function(){ clearTimeout(slow); body.innerHTML='<p class="muted" style="padding:20px">Could not load the form. <a href="'+href+'">Open it in a new page instead</a>.</p>'; if(!d.open)d.showModal(); });
  return false;
 }
@@ -106,7 +109,7 @@ document.addEventListener('click',function(e){
  var u; try{u=new URL(a.href,location.href);}catch(x){return;}
  if(u.origin!==location.origin||!/^\/(m\/[a-z_]+\/(new|\d+\/edit)|utm\/new)$/.test(u.pathname))return;
  if(/^\/m\/[a-z_]+\/\d+\/edit$/.test(location.pathname)||/^\/m\/[a-z_]+\/new$/.test(location.pathname)||location.pathname==='/utm/new')return;  // already on a full form page
- e.preventDefault(); openOverlay(u.pathname+u.search,'');
+ e.preventDefault(); openOverlay(u.pathname+u.search,'',u.hash);
 });
 function _bindOverlayForm(body){
  var form=body.querySelector('form');

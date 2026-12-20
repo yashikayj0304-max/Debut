@@ -5,6 +5,12 @@
 <div class="tile"><span class="muted">Workspaces active in 7 days</span><b>{{ metrics.active_7 }}</b></div><div class="tile"><span class="muted">AI credits today / 30 days</span><b>{{ metrics.ai_today }} / {{ metrics.ai_30 }}</b></div>
 <div class="tile"><span class="muted">New subscriptions (30 days)</span><b>{{ metrics.subs_30 }}</b></div><a class="tile" href="{{ url_for('admin.feedback_inbox') }}" style="text-decoration:none"><span class="muted">Open feedback</span><b>{{ metrics.open_feedback }}</b></a></div>
 {% if metrics.signups %}<p class="muted">Signups by day (last 14 days): {% for d, n in metrics.signups %}<span class="badge">{{ d[5:] }}: {{ n }}</span> {% endfor %}</p>{% endif %}
+{# Said here rather than discovered by a customer in October. The festival dates are written out
+   year by year in festivals.py, because a lunar date cannot be stored as a month and a day. #}
+{% if metrics.festivals_missing %}<div class="card" style="border-color:var(--bad)"><b>⚠ The festival calendar has run out</b>
+  <p>No dates are loaded for {{ metrics.festivals_missing|join(' and ') }}. New workspaces are opening <b>without Diwali, Holi or Eid</b> in their calendar. Add the year to <code>festivals.py</code> — the dates are published well in advance, and the file says where the current ones came from.</p></div>
+{% elif metrics.festivals_left < 12 %}<div class="card" style="border-color:var(--warn)"><b>Festival dates are running low</b>
+  <p>{{ metrics.festivals_left }} upcoming festival{{ '' if metrics.festivals_left == 1 else 's' }} left, and the last year covered is {{ metrics.festivals_last_year }}. Add the next year to <code>festivals.py</code> before new accounts start opening with the selling season missing.</p></div>{% endif %}
 {% if metrics.ending %}<div class="card"><b>Trials ending in the next 3 days: reach out personally</b>{% for e in metrics.ending %}<div class="news">{{ e['name'] }} <span class="tag">{{ e['email'] }} · ends {{ e['trial_ends'] }}</span></div>{% endfor %}</div>{% endif %}
 <form class="filters" method="get"><input name="q" value="{{ term }}" placeholder="Search workspace, slug, owner or user email…"><button class="btn">Search</button></form>
 <h3>Workspaces</h3>

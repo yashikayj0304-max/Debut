@@ -83,7 +83,7 @@ dialog{border:var(--bw) solid var(--out);box-shadow:var(--hard-lg)}
 .deb .deb-hat{fill:var(--sec,#ffd60a);stroke:var(--out);stroke-width:3.5;stroke-linejoin:round}.deb .deb-pom{fill:#ff6b9d;stroke:var(--out);stroke-width:3}.deb .deb-hatline{stroke:var(--out);stroke-width:3;fill:none}
 .deb .deb-arm{fill:none;stroke:var(--out);stroke-width:5;stroke-linecap:round}.deb .deb-hand{fill:var(--pri);stroke:var(--out);stroke-width:3.5}
 .deb .deb-lens{fill:rgba(255,255,255,.55);stroke:var(--out);stroke-width:4}.deb .deb-handle{stroke:var(--out);stroke-width:6;stroke-linecap:round}
-.deb .deb-z{font:800 14px var(--font-d);fill:var(--out)}.deb .deb-z2{font-size:10px}
+.deb .deb-z{font:800 14px var(--font-d);fill:var(--out)}.deb .deb-z2{font-size:12px}
 @media(prefers-reduced-motion:no-preference){
  .deb-wave .deb-hand,.deb-wave .deb-arm{transform-origin:92px 66px;animation:wave 1.4s ease-in-out infinite}
  @keyframes wave{0%,100%{transform:rotate(0)}50%{transform:rotate(-16deg)}}
@@ -199,11 +199,23 @@ table.cal{border-collapse:separate;border-spacing:0;width:100%;table-layout:fixe
 .cal td.today{box-shadow:inset 0 0 0 2.5px var(--pri)!important;background:var(--pri2)}
 .cal td.today .d>span:first-child{background:var(--pri);color:var(--on,#fff)}
 .cal .daylinks{display:flex;gap:2px;align-items:center}.cal .daylinks a{width:22px;height:22px;display:grid;place-items:center;border-radius:8px;opacity:0;font-size:13px;text-decoration:none}
-.cal .daylinks a:last-child{background:var(--pri2);color:var(--pri);font-weight:800}
+/* --pri on --pri2 is two shades of the same hue: on a dark palette that put a dark purple "+" on a
+   dark navy cell at 2.66:1, well under the 4.5 a 13px glyph needs. --pri with --on is the token
+   pair meant for exactly this, and it holds in every palette because --on is defined as the colour
+   that reads on --pri. */
+/* Three attempts here, so the reasoning is worth leaving behind. --pri on --pri2 is two shades of
+   one hue (2.66:1). --on over --pri is a tinted white, not a guaranteed one (3.89:1). --pri-d is
+   not dependably dark at all: polish.css mixes it 45% with white while pop.css mixes one with
+   black, so white on it measured 2.08:1. The pairing that does hold in all thirty palettes is the
+   ordinary one - body ink on the surface behind it - because that is the pair the palette sweep
+   checks on every page. The chip keeps its shape on hover, where a filled background is safe
+   because the glyph is no longer the only thing carrying the meaning. */
+.cal .daylinks a:last-child{background:transparent;color:var(--ink);font-weight:800}
+.cal td:hover .daylinks a:last-child,.cal .daylinks a:last-child:focus-visible{background:var(--pri);color:var(--on)}
 .cal td:hover .daylinks a,.cal td:focus-within .daylinks a,.cal td.today .daylinks a:last-child{opacity:1}
 .cal .chip{display:block;margin:4px 0 0;padding:4px 8px;border:1.5px solid var(--out)!important;border-left:6px solid var(--pri)!important;border-radius:9px;background:var(--card);color:var(--ink);font:600 12px/1.25 inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:var(--hard-sm)!important;transform:none!important;text-decoration:none}
 .cal .chip.Published{border-left-color:#16a34a!important}.cal .chip.Review{border-left-color:#f59e0b!important}.cal .chip.Idea{border-left-color:#ec4899!important}.cal .chip.Draft{border-left-color:var(--mut)!important}
-.cal .kd{font-size:11px;font-weight:600;margin:2px 0 0;color:#e8890c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cal .kd{font-size:12px;font-weight:600;margin:2px 0 0;color:#e8890c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:820px){.cal-sync-in{right:auto;left:0}.cal-hint{display:none}}
 /* a little life in the background so dark and light never feel flat */
 body{background-image:radial-gradient(900px 520px at 88% -8%,color-mix(in srgb,var(--pri) 20%,transparent),transparent 62%),radial-gradient(700px 420px at -4% 104%,color-mix(in srgb,#ff8fb1 12%,transparent),transparent 60%);background-attachment:fixed}
@@ -275,7 +287,7 @@ form.filters .btn{flex:none}
 .howto summary{cursor:pointer;list-style:none}.howto summary::-webkit-details-marker{display:none}
 .howto summary::after{content:"Show";float:right;color:var(--mut);font-size:12px;font-weight:600}.howto[open] summary::after{content:"Hide"}
 .authbox{max-width:460px;padding:34px 32px 30px}
-.authbox h1{font-size:28px}
+.authbox h1{font-size:22px}
 .authbox label{font-weight:600;font-size:13.5px;display:block}
 .authbox input:not([type=checkbox]),.authbox select{height:50px;font-size:16px;border-radius:14px;margin-top:6px}
 .authbox button.btn:not(.pweye){width:100%;height:50px;font-size:16px;justify-content:center}
@@ -295,7 +307,7 @@ form.filters .btn{flex:none}
 .howto.muted,.kan+.sr-only{margin:4px 0 12px}
 .kan .col h3{display:flex;align-items:center;gap:8px}
 .kan .col h3 .ct{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.kan .cnt{font-size:11px;font-weight:800;border:2px solid currentColor;border-radius:99px;padding:0 8px;line-height:18px;opacity:.85}
+.kan .cnt{font-size:12px;font-weight:800;border:2px solid currentColor;border-radius:99px;padding:0 8px;line-height:18px;opacity:.85}
 .kan .cadd{width:24px;height:24px;border-radius:50%;border:2px solid currentColor;display:inline-grid;place-items:center;font-weight:800;text-decoration:none;color:inherit;line-height:1;transition:transform .12s}
 .kan .cadd:hover{transform:scale(1.15) rotate(90deg)}
 .klist{min-height:70px;display:flex;flex-direction:column;gap:9px;border-radius:14px}
@@ -306,7 +318,7 @@ form.filters .btn{flex:none}
 .kcard .kt{color:inherit;text-decoration:none;-webkit-user-drag:none}
 .kcard .ks{font-size:12px;margin-top:2px;clear:both}
 .kcard .kmeta{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}
-.kcard .kdue{font-size:11px;font-weight:700;opacity:.8}
+.kcard .kdue{font-size:12px;font-weight:700;opacity:.8}
 .kcard:focus-visible{outline:3px solid var(--pri);outline-offset:2px}
 .kan .kcard.dragging{opacity:.4;border-style:dashed!important;box-shadow:none!important;transform:none!important}
 .kghost{position:fixed!important;left:0;top:0;z-index:300;pointer-events:none;margin:0!important;opacity:.97;background:var(--card);box-shadow:6px 8px 0 var(--out,#1b1433),0 22px 34px rgba(0,0,0,.28)!important;cursor:grabbing;transition:none!important}
@@ -334,8 +346,8 @@ tr.rdrag,.trow.rdrag,.citemcard.rdrag{opacity:.4;outline:2px dashed var(--pri);o
 .plan .pwho{font-size:13px;color:var(--mut);margin-top:2px}
 .plan .pnums{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0 4px}
 .plan .pnums div{background:var(--pri2);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;line-height:1.15}
-.plan .pnums b{font-size:19px;font-weight:800;color:var(--pri-d)}.plan .pnums span{font-size:11.5px;color:var(--mut);margin-top:2px}
-.plan .pnums i{font-style:normal;font-size:11px;font-weight:700;color:#15803d;margin-top:3px}
+.plan .pnums b{font-size:19px;font-weight:800;color:var(--pri-d)}.plan .pnums span{font-size:12px;color:var(--mut);margin-top:2px}
+.plan .pnums i{font-style:normal;font-size:12px;font-weight:700;color:#15803d;margin-top:3px}
 html[data-theme=dark] .plan .pnums b{color:var(--ink)}html[data-theme=dark] .plan .pnums i{color:#6ee7a0}
 .plan .pincl{font-size:12.5px;font-weight:700;margin:12px 0 0;color:var(--ink)}
 .plan .pnudge{font-size:12.5px;line-height:1.35;background:linear-gradient(135deg,var(--pri2),var(--pri3));border-radius:12px;padding:9px 11px;margin:0 0 14px;color:var(--ink);font-weight:600}
@@ -348,7 +360,7 @@ table.cmp th,table.cmp td{padding:9px 10px;text-align:center;border-bottom:1px s
 table.cmp td.yes{color:#16a34a;font-weight:800}table.cmp td.no{color:var(--mut)}
 .plan .pnums b{font-size:18px}.plan .pnums span{white-space:nowrap}
 
-.unlock{max-width:560px;margin:40px auto;text-align:center}.unlock-ic{font-size:44px;line-height:1}.unlock h1{margin:8px 0}
+.unlock{max-width:560px;margin:40px auto;text-align:center}.unlock-ic{font-size:30px;line-height:1}.unlock h1{margin:8px 0}
 .unlock-lead{font-size:17px;font-weight:600;margin:6px 0 10px}
 .unlock-list{list-style:none;padding:0;margin:14px 0;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 .unlock-list li{background:var(--pri2);border-radius:99px;padding:6px 14px;font-size:13px}
@@ -391,14 +403,14 @@ html[data-motion=reduce] *,html[data-motion=reduce] *::before,html[data-motion=r
 aside a.lostbtn{display:flex;align-items:center;gap:8px;margin:6px 0 4px;padding:9px 12px;border-radius:14px;font-weight:700;color:var(--pri-d)!important;background:var(--pri2)!important;border:var(--bw,1px) solid var(--out,var(--pri3))!important;box-shadow:var(--hard-sm,none)}
 aside a.lostbtn:hover,aside a.lostbtn.on{background:var(--pri)!important;color:var(--on,#fff)!important}
 .card.whatnow{max-width:560px;margin:10px auto;text-align:center;padding:28px 24px}
-.whatnow .wn-ic{font-size:56px;line-height:1;margin:6px 0}.whatnow h2{margin:6px 0 4px}.whatnow p{margin:6px 0 14px}
+.whatnow .wn-ic{font-size:34px;line-height:1;margin:6px 0}.whatnow h2{margin:6px 0 4px}.whatnow p{margin:6px 0 14px}
 .whatnow .btn{margin:4px}
 
 /* v21 calmer sidebar: one-line groups, segmented size switch, thin scrollbar */
 aside .ngrp>summary{display:flex!important;align-items:center;gap:10px;padding:8px 10px!important;font-size:14px!important;font-weight:600!important;color:var(--ink)!important;border-radius:12px;white-space:nowrap}
 aside .ngrp>summary .gi{width:22px;text-align:center;font-size:15px;flex:none}
 aside .ngrp>summary .gn{flex:1;overflow:hidden;text-overflow:ellipsis}
-aside .ngrp>summary .gc{font-size:11px;font-weight:600;color:var(--mut);background:var(--pri2);border-radius:999px;padding:1px 8px;flex:none}
+aside .ngrp>summary .gc{font-size:12px;font-weight:600;color:var(--mut);background:var(--pri2);border-radius:999px;padding:1px 8px;flex:none}
 aside .ngrp>summary::after{content:"";width:7px;height:7px;border-right:2px solid var(--mut);border-bottom:2px solid var(--mut);transform:rotate(-45deg);transition:transform .15s;flex:none;margin-right:2px}
 aside .ngrp[open]>summary::after{transform:rotate(45deg)}
 aside .ngrp>summary:hover{background:var(--pri2)!important}
@@ -447,14 +459,14 @@ html[data-theme=dark] #finder .fr-w:hover,html[data-theme=dark] #finder a.fr.sel
 .trynext .tn-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-top:10px}
 .trynext a.tn{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:10px;align-items:center;text-decoration:none!important;color:var(--ink);background:var(--pri2);border:1px solid var(--pri3);border-radius:16px;padding:12px 14px;transition:transform .12s,box-shadow .12s}
 .trynext a.tn:hover{transform:translateY(-2px);box-shadow:0 8px 20px rgba(124,92,214,.18)}
-.trynext a.tn>span{grid-row:1/3;font-size:26px}
+.trynext a.tn>span{grid-row:1/3;font-size:21px}
 .trynext a.tn b{font-size:14px}.trynext a.tn small{color:var(--mut);font-size:12.5px;line-height:1.35}
 html[data-theme=dark] .trynext a.tn{background:rgba(124,92,214,.16);border-color:rgba(124,92,214,.35);color:#ece7fb}
 
 /* v24 topic tiles: every group visible in the panel, one tap to open */
 .gtiles{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0 8px}
 .gtile{display:flex;align-items:center;gap:6px;font:inherit;font-size:12.5px;cursor:pointer;text-align:left;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:7px 8px;min-width:0}
-.gtile span{font-size:15px;flex:none}.gtile b{font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.gtile i{font-style:normal;font-size:11px;color:var(--mut)}
+.gtile span{font-size:15px;flex:none}.gtile b{font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.gtile i{font-style:normal;font-size:12px;color:var(--mut)}
 .gtile:hover{background:var(--pri2);border-color:var(--pri3)}
 html[data-theme=dark] .gtile{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.12);color:#ece7fb}
 html[data-theme=dark] .gtile:hover{background:rgba(124,92,214,.25)}
@@ -486,6 +498,9 @@ html[data-theme=dark] .hubtabs a.ht{color:#b8b0d4}html[data-theme=dark] .hubtabs
 html[data-theme=dark] .hubedit button{color:#cfc6f5;border-color:rgba(255,255,255,.2)}
 .ess.editing a.hub{cursor:default}
 .ess a.hub .hl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* The padlock on a section that needs a paid plan sits outside .hl, which ellipsises: inside it,
+   a long name ("Freelancers & Payments") ate the padlock and the section looked unrestricted. */
+.ess a.hub .hublock{flex:none;margin-left:auto;opacity:.75}
 
 /* v26: the toast never sits on top of the open mobile menu */
 body.nav-open .toasts{display:none!important}
@@ -506,7 +521,7 @@ html[data-theme=dark] .sizesw button.on{background:var(--pri);color:var(--on,#ff
 
 /* v29: Recent = a tidy two-line list, nothing cut off */
 #recentRow.recent{display:grid!important;grid-template-columns:auto 1fr;gap:4px 8px;align-items:center;margin:2px 0 8px;overflow:visible}
-#recentRow.recent small{grid-column:1/-1;font-size:11px;letter-spacing:.04em}
+#recentRow.recent small{grid-column:1/-1;font-size:12px;letter-spacing:.04em}
 #recentRow.recent a{grid-column:1/-1;max-width:100%!important;box-sizing:border-box;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:4px 10px;font-size:13px}
 
 /* v30: side panel toggle — open by default, one button (or Ctrl+B) to hide and show it */
@@ -550,7 +565,7 @@ html[data-theme=dark] .tour-pop .muted{color:#f1ecff;opacity:.65}
  table.stack tr:first-child{display:none}
  table.stack tr{display:block;background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);margin:0 0 12px;padding:6px 4px}
  table.stack td{display:flex;gap:12px;justify-content:space-between;align-items:flex-start;border:0;padding:6px 12px;text-align:right;word-break:break-word}
- table.stack td[data-label]:before{content:attr(data-label);flex:0 0 38%;text-align:left;font-size:11px;font-weight:700;color:var(--pri-d);text-transform:uppercase;letter-spacing:.05em;padding-top:2px}
+ table.stack td[data-label]:before{content:attr(data-label);flex:0 0 38%;text-align:left;font-size:12px;font-weight:700;color:var(--pri-d);text-transform:uppercase;letter-spacing:.05em;padding-top:2px}
  table.stack td.e{display:none}
  table.stack td:last-child{justify-content:flex-end;border-top:1px solid var(--line);margin-top:4px;padding-top:10px}
  table.stack td[colspan]{display:block;text-align:left}

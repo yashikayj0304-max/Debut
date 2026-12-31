@@ -1,0 +1,124 @@
+{% extends "base.html" %}{% block title %}Launch plans{% endblock %}{% block body %}
+{# The Launch Deck in service mode (LAUNCH_DECK_MODE=service). Templates first, because a shop
+   owner who can solve it in one tap should not be made to wait for a person. The request form
+   second. What they already have, last - so the page answers "where is mine?" by itself. #}
+<div class="head"><h1>🚀 Launch plans</h1></div>
+<p class="muted ld-lead">Two ways to get one. Start from a <b>ready-made plan</b> below and it is on your calendar in a tap, free, right now. Or <b>tell us what you are launching</b> and we will build the whole run around your business — your products, your dates, your words — and put it on your calendar for you.</p>
+
+{% if reqs and reqs[0].status != 'done' %}{% set r0 = reqs[0] %}
+<div class="card ld-req-live">
+{% if r0.status == 'unpaid' %}
+  <p style="margin:0 0 4px"><b>⏳ Not started yet: “{{ r0.name }}”</b></p>
+  <p class="muted" style="margin:0 0 8px">{% if r0.pay_link %}We start the moment the ₹{{ r0.amount }} is paid.{% else %}This one is recorded as ₹{{ r0.amount }} owing — we will be in touch about it.{% endif %}</p>
+  <div class="st-row">
+    {% if r0.pay_link %}<a class="btn sm" href="{{ r0.pay_link }}">Pay ₹{{ r0.amount }} and start</a>{% endif %}
+    <form method="post" action="{{ url_for('studio.deck_request_cancel', rid=r0.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn ghost sm">Cancel this request</button>
+    </form>
+  </div>
+{% else %}
+  <p style="margin:0 0 4px"><b>✍️ We are on it: “{{ r0.name }}”</b></p>
+  <p class="muted" style="margin:0">{% if r0.status == 'working' %}Someone is building your plan now. It will appear in <a href="{{ url_for('m_list', key='gtm_plans') }}">Launch plans</a> and on your calendar.{% else %}Paid and in the queue. Your plan will be with you {{ sla }}.{% endif %}</p>
+{% endif %}
+</div>
+{% endif %}
+
+<h2 class="tpl-h">Start from a ready-made plan</h2>
+<p class="muted">Pick the date it builds around and the whole run lands on your calendar: posts, dated and in order, with the tasks around them. Everything is a draft you can change.</p>
+<div class="tpl-tabs" role="group" aria-label="Filter plans by kind">
+  <button type="button" class="tgf on" data-tag="" aria-pressed="true">All {{ books|length }}</button>
+  {% for tag, rows in groups %}<button type="button" class="tgf" data-tag="{{ tag }}" aria-pressed="false">{{ tag }} {{ rows|length }}</button>{% endfor %}
+</div>
+{% for tag, rows in groups %}
+<h3 class="tpl-grp" data-grp="{{ tag }}">{{ tag }}</h3>
+<div class="tpl-list" data-grp="{{ tag }}">
+{% for p in rows %}{% set posts, tasks, span = summary(p) %}
+<div class="card tpl-card">
+  <b>{{ p.icon }} {{ p.title }}</b>
+  <p class="muted" style="margin:4px 0 8px">{{ p.desc }}</p>
+  <p class="tpl-meta"><span class="pill">{{ posts }} posts</span> <span class="pill">{{ tasks }} tasks</span> <span class="pill">over {{ span }} days</span></p>
+  {% if canwrite %}
+  <form method="post" action="{{ url_for('templates_use', key=p.key) }}" class="st-row">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="d-{{ p.key }}" class="muted" style="font-size:13px">{{ p.anchor }}</label>
+    <input id="d-{{ p.key }}" type="date" name="date" value="{{ today }}" required>
+    <button class="btn">Use this</button>
+  </form>
+  {% endif %}
+  <details style="margin-top:8px"><summary class="muted" style="font-size:13px;cursor:pointer">See what it adds</summary>
+    <ul class="tpl-items">{% for off, kind, title, ch, fmt in p['items'] %}
+      <li><span class="tpl-day">{% if off < 0 %}{{ -off }} days before{% elif off == 0 %}on the day{% else %}{{ off }} days after{% endif %}</span>
+      <span class="tpl-txt">{% if kind == 'task' %}✅{% else %}📝{% endif %} {{ title }}{% if ch %} <span class="muted">· {{ ch }}</span>{% endif %}</span></li>
+    {% endfor %}</ul>
+  </details>
+</div>
+{% endfor %}
+</div>
+{% endfor %}
+
+<h2 class="tpl-h" style="margin-top:26px">Or have yours built for you</h2>
+{% if not paid %}
+<div class="card ld-lock"><b>🔒 Having your plan built for you is on paid plans.</b> You are on <b>{{ plan_name }}</b>. The ready-made plans above are yours either way. <a class="btn sm" href="{{ url_for('billing.billing') }}">See the plans</a></div>
+{% endif %}
+<section class="card ld-form" aria-label="Ask for a launch plan">
+  <p class="muted" style="max-width:66ch;margin:0 0 12px">A person reads this, builds the run around your actual business and puts it on your calendar — every piece dated, with its design and its caption, plus the tasks and the checklist around the launch. <b>Your plan will be with you {{ sla }}.</b>{% if price %} <b>₹{{ price }} per plan</b>, paid when you send it — nothing is charged until you do.{% endif %}</p>
+  {% if demo %}<p class="muted">This is the read-only demo, so there is nobody to build a plan for. The ready-made plans above work here too — try one.</p>
+  {% elif canwrite %}
+  <form method="post" action="{{ url_for('studio.deck_request') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="ld-grid">
+      <label>What are you launching?<input name="name" maxlength="80" required placeholder="e.g. Glow Serum" value="{{ prefill }}"></label>
+      <label>One line about it<input name="one_line" maxlength="120" placeholder="e.g. vitamin C face serum, ₹699"></label>
+      <label>Launch day<input type="date" name="launch_date" value="{{ today }}"></label>
+      <label>Post on<select name="channel">{% for c in chans %}<option>{{ c }}</option>{% endfor %}</select></label>
+      <label>Best number to reach you<input name="contact" maxlength="60" placeholder="WhatsApp number or email"></label>
+    </div>
+    <label style="display:block;margin-top:10px">Anything we should know?
+      <textarea name="notes" maxlength="600" rows="3" placeholder="Who it is for, what makes it different, the offer, what you do not want us to say."></textarea></label>
+    <div class="st-row" style="margin-top:12px"><button class="btn">{% if price %}Send this and pay ₹{{ price }}{% else %}Send this to us{% endif %}</button>
+      <span class="muted">We will not post anything. The plan lands in your account for you to approve.</span></div>
+  </form>
+  {% else %}<p class="muted">Ask an owner or manager on your team to send this.</p>{% endif %}
+</section>
+
+{% if plans %}
+<h2 class="tpl-h" style="margin-top:26px">Your launch plans</h2>
+<div class="tpl-list">{% for p in plans %}
+<div class="card tpl-card"><b>{{ p.name }}</b>
+  <p class="muted" style="margin:4px 0 8px">{% if p.launch_date %}Launch day {{ p.launch_date }}{% else %}No launch day set{% endif %}</p>
+  <p class="tpl-meta"><a class="btn sm" href="{{ url_for('studio.plan_view', pid=p.id) }}">Open</a></p>
+</div>
+{% endfor %}</div>
+{% endif %}
+
+{% if reqs %}
+<h2 class="tpl-h" style="margin-top:26px">What you have asked us for</h2>
+<div class="card" style="overflow-x:auto"><table><thead><tr><th>Launching</th><th>Launch day</th><th>Asked</th><th>Where it is</th></tr></thead><tbody>
+{% for r in reqs %}<tr>
+  <td>{{ r.name }}</td><td>{{ r.launch_date or '—' }}</td><td>{{ r.created_at|string|truncate(10, true, '') }}</td>
+  <td>{% if r.status == 'done' %}<span class="pill">Delivered</span>{% elif r.status == 'working' %}<span class="pill">Being built</span>{% else %}<span class="pill">With us</span>{% endif %}</td>
+</tr>{% endfor %}
+</tbody></table></div>
+{% endif %}
+
+<script>
+(function () {
+  var chips = document.querySelectorAll(".tpl-tabs .tgf");
+  if (!chips.length) return;
+  function show(tag) {
+    document.querySelectorAll("[data-grp]").forEach(function (el) {
+      el.hidden = !!tag && el.getAttribute("data-grp") !== tag;
+    });
+    chips.forEach(function (c) {
+      var on = c.getAttribute("data-tag") === tag;
+      c.classList.toggle("on", on);
+      c.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+  chips.forEach(function (c) {
+    c.addEventListener("click", function () { show(c.getAttribute("data-tag")); });
+  });
+})();
+</script>
+{% endblock %}

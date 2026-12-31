@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% block title %}Plan{% endblock %}{% block body %}
+{# Nothing is for sale in the prelaunch edition, so this page does not pretend otherwise. It asks
+   the pricing question instead, which is the thing that is hardest to guess from outside and the
+   thing a free trial normally never tells you. #}
+<div class="head"><h1>💳 Your plan</h1></div>
+<section class="card">
+  <b>You are on Early access, and it is free.</b>
+  <p class="muted" style="max-width:66ch;margin:8px 0 0">Every feature is unlocked, there are no limits you are likely to meet, and there is nothing to buy. That is not a trial that runs out — while we are building this, it is just free. If that ever changes you will hear it from us first, not from a locked screen.</p>
+  <p class="muted" style="max-width:66ch"><a href="{{ url_for('coming_soon') }}">What is not ready yet →</a></p>
+</section>
+
+<section class="card">
+  <h2 class="tpl-h" style="margin-top:0">One question, and it helps more than you'd think</h2>
+  <p class="muted" style="max-width:66ch">If Debut did everything you needed it to — not what it does today — what would it be worth to you each month? An honest low answer is more useful than a kind high one, and "I would not pay for this" is a real answer we would rather have now than find out later.</p>
+  {% if said %}<p class="muted">You said: <b>{{ said }}</b>. Change it below if you have thought again.</p>{% endif %}
+  <form method="post" action="{{ url_for('billing.worth') }}" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="pb-bands">
+      {% for b in bands %}
+      <label class="pb-band"><input type="radio" name="band" value="{{ b }}"{{ ' checked' if said and said.startswith(b) }}> <span>{{ b }}</span></label>
+      {% endfor %}
+    </div>
+    <label>Why? <span class="muted">(optional, one line)</span><input name="why" maxlength="600" placeholder="e.g. I already pay ₹X for something that does half of this"></label>
+    <button class="btn">Send</button>
+  </form>
+</section>
+{% endblock %}

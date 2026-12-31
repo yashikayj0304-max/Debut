@@ -24,12 +24,21 @@
 <p><a class="btn" href="{{ url_for('template_edit') }}">+ Write your own template</a></p>
 <h2 class="tpl-h" style="margin-top:22px">Ready-made</h2>
 {% endif %}
-<div class="tpl-list">
-{% for p in books %}{% set posts, tasks, span = summary(p) %}
+{# Twenty-five templates in one list is a long scroll on a phone. The chips filter, the headings
+   group, and with JS off every group is open and every card reachable. #}
+<div class="tpl-tabs" role="group" aria-label="Filter templates by kind">
+  <button type="button" class="tgf on" data-tag="" aria-pressed="true">All {{ books|length }}</button>
+  {% for tag, rows in groups %}<button type="button" class="tgf" data-tag="{{ tag }}" aria-pressed="false">{{ tag }} {{ rows|length }}</button>{% endfor %}
+</div>
+{% for tag, rows in groups %}
+<h3 class="tpl-grp" data-grp="{{ tag }}">{{ tag }}</h3>
+<div class="tpl-list" data-grp="{{ tag }}">
+{% for p in rows %}{% set posts, tasks, span = summary(p) %}
 <div class="card tpl-card">
   <b>{{ p.icon }} {{ p.title }}</b>
   <p class="muted" style="margin:4px 0 8px">{{ p.desc }}</p>
-  <p class="tpl-meta"><span class="pill">{{ posts }} posts</span> <span class="pill">{{ tasks }} tasks</span> <span class="pill">over {{ span }} days</span> <span class="muted">{{ p.tag }}</span></p>
+  {# No tag pill here: the group heading directly above already says it. #}
+  <p class="tpl-meta"><span class="pill">{{ posts }} posts</span> <span class="pill">{{ tasks }} tasks</span> <span class="pill">over {{ span }} days</span></p>
   <form method="post" action="{{ url_for('templates_use', key=p.key) }}" class="st-row">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label for="d-{{ p.key }}" class="muted" style="font-size:13px">{{ p.anchor }}</label>
@@ -45,8 +54,30 @@
 </div>
 {% endfor %}
 </div>
+{% endfor %}
+<script>
+(function () {
+  var chips = document.querySelectorAll(".tpl-tabs .tgf");
+  if (!chips.length) return;
+  function show(tag) {
+    document.querySelectorAll("[data-grp]").forEach(function (el) {
+      el.hidden = !!tag && el.getAttribute("data-grp") !== tag;
+    });
+    chips.forEach(function (c) {
+      var on = c.getAttribute("data-tag") === tag;
+      c.classList.toggle("on", on);
+      c.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+  chips.forEach(function (c) {
+    c.addEventListener("click", function () { show(c.getAttribute("data-tag")); });
+  });
+})();
+</script>
 {% else %}
-<h1 style="text-align:center">Start from a template</h1><p class="muted" style="text-align:center">Pick one, sign up free, and it goes straight onto your calendar — every post dated, with the tasks around it.</p>
+{# Left, like the heading of every other page. These two were centred inline while the cards
+   below them start at the left edge, so the heading floated away from the thing it names. #}
+<h1>Start from a template</h1><p class="muted">Pick one, sign up free, and it goes straight onto your calendar — every post dated, with the tasks around it.</p>
 <div class="bento-sec tpl-grid" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr))">{% for p in books %}{% set posts, tasks, span = summary(p) %}<a class="bt" href="{{ url_for('auth.signup') }}"><b>{{ p.icon }} {{ p.title }}</b><span>{{ p.desc }}</span><small class="muted">{{ posts }} posts · {{ tasks }} tasks · {{ p.tag }}</small></a>{% endfor %}</div>
 {% endif %}
 {% endblock %}

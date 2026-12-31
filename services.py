@@ -21,6 +21,17 @@ def now_ist():
     return dt.datetime.now(IST)
 
 
+def now_utc():
+    """The same clock as now_ist, expressed as UTC.
+
+    Anything comparing against a stored created_at has to read the clock the rows were written by -
+    db.ins now writes created_at from now_ist - or it is comparing two clocks that only happen to
+    agree. The daily AI cap was doing exactly that: dt.datetime.now(UTC) against rows timestamped by
+    the application, which is invisible in production and silently wrong under test.
+    """
+    return now_ist().astimezone(dt.timezone.utc)
+
+
 
 def day_start_utc():
     """Midnight of today-in-India, written as the UTC timestamp the database stores.
@@ -49,6 +60,11 @@ ACTIVE_STATUSES = {"active", "authenticated", "pending"}
 
 def plan_key(ws):
     """The plan a workspace is *currently* entitled to. Expired trials and lapsed subscriptions fall back to Free (nothing is deleted)."""
+    # In the prelaunch edition everybody is on Early access, whatever their plan row says. The row
+    # is left untouched: switching the edition back is a restart, not a data migration, and a
+    # trial that quietly expired while the app was free must not lock someone out on the way back.
+    if C.PRELAUNCH:
+        return "prelaunch"
     t = today().isoformat()
     p = ws["plan"]
     if p == "trial":
@@ -61,7 +77,9 @@ def plan_key(ws):
 
 
 def plan_of(ws):
-    return C.PLANS[plan_key(ws)]
+    # PRELAUNCH_PLAN is not in C.PLANS (see the note there), so it is resolved here rather
+    # than by key. Everything that wants a plan goes through this function.
+    return C.PRELAUNCH_PLAN if C.PRELAUNCH else C.PLANS[plan_key(ws)]
 
 
 def feature_ok(ws, feature):
@@ -94,7 +112,7 @@ def ai_allowed_for(ws, feature, cost):
         return False
     if C.AI_DAILY_CAP:
         spent_today = q("SELECT COALESCE(SUM(credits),0) c FROM ai_usage WHERE created_at>=?",
-                        (dt.datetime.now(dt.timezone.utc).date().isoformat(),), one=True)["c"]
+                        (now_utc().date().isoformat(),), one=True)["c"]
         if spent_today + cost > C.AI_DAILY_CAP:
             audit("ai_daily_cap_hit")
             return False

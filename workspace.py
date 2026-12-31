@@ -387,7 +387,8 @@ def setup():
     """
     rows = setupcheck.checks(g.ws["id"])
     state, line = setupcheck.summary(rows)
-    return render_template("setup.html", rows=rows, state=state, line=line, words=setupcheck.WORDS)
+    import version as V
+    return render_template("setup.html", rows=rows, state=state, line=line, words=setupcheck.WORDS, build=V.label())
 
 
 @bp.route("/account/setup/test-email", methods=["POST"])

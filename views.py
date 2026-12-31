@@ -70,6 +70,12 @@ def cscope(key):
 
 
 def row_or_404(key, rid):
+    # mod() is the whitelist, and every caller of this used to reach the query first and validate
+    # afterwards - m_edit calls row_or_404 on the way to render_template(m=mod(key)). The table name
+    # is interpolated, so an unlisted key went into SQL and only the absence of a matching row kept
+    # it harmless. Postgres made that visible by raising instead of returning nothing. Checking here
+    # makes the safety local to the query rather than a property of what happens to be in the table.
+    mod(key)
     c, ca = cscope(key)
     return q(f"SELECT * FROM {key} WHERE id=? AND workspace_id=? AND {c}", [rid, W()] + ca, one=True) or abort(404)
 
@@ -160,7 +166,7 @@ def templates_gallery():
     import playbooks as P
     mine = OT.all_for(W()) if g.get("ws") else []
     return render_template("templates_gallery.html", books=P.PLAYBOOKS, mine=mine,
-                           summary=P.summary, today=S.today().isoformat())
+                           groups=P.grouped(), summary=P.summary, today=S.today().isoformat())
 
 
 @route("/templates/mine/new")
@@ -405,6 +411,8 @@ def tools_page():
 
 @route("/healthz")
 def healthz():
+    # Deliberately just "ok": this is the machine check, and a monitor may compare the body exactly
+    # (a test here does). The build is on /health, which already returns structured data.
     return "ok", 200, {"Cache-Control": "no-store"}
 
 
@@ -510,7 +518,10 @@ def health():
     try:
         q("SELECT 1 AS ok", one=True)
         from app import _asset_v
-        return jsonify(status="ok", build=_asset_v(), menu="single-v3", switch=False)
+        # `assets` is the stylesheet timestamp used for cache-busting; it survives unzipping, so it
+        # cannot identify a build. `build` is stamped when the delivery is packaged and can.
+        import version as V
+        return jsonify(status="ok", build=V.label(), assets=_asset_v(), menu="single-v3", switch=False)
     except Exception:
         return jsonify(status="db_error"), 503
 
@@ -631,11 +642,37 @@ def dashboard():
     topped = 0
     age_days = _ws_age(today)
     if low_cal and not (g.user["email"] or "").endswith("@demo.debut.invalid") and age_days >= 3:
-        since_ts = (dt.datetime.utcnow() - dt.timedelta(days=3)).strftime("%Y-%m-%d %H:%M:%S")
-        # claim the top-up in one atomic statement, so two tabs opening at once cannot both add posts
-        claimed = ex("INSERT INTO audit_log (workspace_id, user_id, action, detail) SELECT CAST(? AS INTEGER), CAST(? AS INTEGER), 'auto_topup', 'claim' WHERE NOT EXISTS (SELECT 1 FROM audit_log WHERE workspace_id=? AND action='auto_topup' AND created_at>=?)",
-                     (w, g.user["id"], w, since_ts))
+        now_ts = S.now_utc().strftime("%Y-%m-%d %H:%M:%S")
+        since_ts = (S.now_utc() - dt.timedelta(days=3)).strftime("%Y-%m-%d %H:%M:%S")   # created_at is written by the app clock
+        # How often: not twice within three days. Who: exactly one request, even when six tabs
+        # open at the same instant.
+        #
+        # These are two different problems and they need two different mechanisms. This used to
+        # be a single INSERT ... SELECT ... WHERE NOT EXISTS, with a comment calling it atomic.
+        # It is not. Under Postgres's default READ COMMITTED, two transactions both evaluate the
+        # NOT EXISTS before either commits, both insert, and the calendar is topped up twice.
+        # SQLite hid it behind its database-wide write lock, so the test passed there for months
+        # and failed about one run in ten on Postgres - the database this actually runs on.
+        #
+        # A primary key is the only thing that makes "one of them wins" true on both. topup_claims
+        # is keyed (workspace_id, bucket) with the bucket being today's date, so the duplicates
+        # lose on insert rather than on a read that was already stale. The three-day rule stays a
+        # plain read above it: it is about time, not about contention, and the key cannot express
+        # a sliding window.
+        #
+        # created_at is written here rather than left to the column default, because the default
+        # is the DATABASE's clock while since_ts is the application's. They agree in production
+        # and not under a shifted test clock, and when they disagree the comparison never matches.
+        recent = q("SELECT 1 FROM audit_log WHERE workspace_id=? AND action='auto_topup' AND created_at>=? LIMIT 1",
+                   (w, since_ts), one=True)
+        claimed = (not recent) and ex(
+            "INSERT INTO topup_claims (workspace_id, bucket, created_at) VALUES (?,?,?) ON CONFLICT DO NOTHING",
+            (w, today.isoformat(), now_ts))
         if claimed:      # the calendar ran low and nobody came back to refill it: do it quietly, as Ideas they can review
+            ex("INSERT INTO audit_log (workspace_id, user_id, action, detail, created_at) VALUES (?,?,'auto_topup','claim',?)",
+               (w, g.user["id"], now_ts))
+            ex("DELETE FROM topup_claims WHERE workspace_id=? AND bucket<?",
+               (w, (today - dt.timedelta(days=30)).isoformat()))
             topped = S.plan_more_posts(w, g.ws["industry"] or "general")
             if topped:
                 low_cal = False
@@ -665,7 +702,7 @@ def dashboard():
         # are selling to works on every plan and is the more useful first move anyway.
         third = ("Describe your ideal customer", cnt("personas") > 0, url_for("m_new", key="personas"))
     steps = ([("Pick your industry (it tailors everything)", industry not in (None, "", "general"), url_for("ws.account"))] if g.role in ("owner", "admin") else []) + [
-             ("Write your first GTM plan", cnt("gtm_plans") > 0, url_for("m_new", key="gtm_plans")),
+             ("Write your first launch plan", cnt("gtm_plans") > 0, url_for("m_new", key="gtm_plans")),
              ("Add content to the calendar", cnt("content_items") > 0, url_for("m_new", key="content_items")),
              ("Create a mood board", cnt("boards") > 0, url_for("moodboards")),
              third,
@@ -846,7 +883,46 @@ def m_list(key):
     if ffield and ffield[0] not in hidden:
         dist = [(r["v"], r["c"]) for r in q(f"SELECT {qi(ffield[0])} v, COUNT(*) c FROM {key} WHERE workspace_id=? AND {qi(ffield[0])} IS NOT NULL AND {qi(ffield[0])}<>'' GROUP BY {qi(ffield[0])} ORDER BY c DESC", (W(),))]
     live = _insights.for_items(W(), [r["id"] for r in rows[:per]]) if key == "content_items" else {}
-    return render_template("crud_list.html", live=live, choices=choices, sort=sort, sdir=direction, default_manual=default_manual, can_drag=((sort == "manual" or (sort == "" and default_manual)) and key in MANUAL_ORDER and g.role != "viewer"), dist=dist, layout=LIST_LAYOUT.get(key), view=request.args.get("view", ""), key=key, m=m, rows=rows[:per], more=len(rows) > per, page=page, cols=cols, q=qs, f=f, ffield=ffield, gap_banner=gap_banner, bkeys={"campaigns": ("budget", "spent"), "promotions": ("budget", "spend")}.get(key))
+    # Launch Plans opened as thirteen empty boxes, and "Positioning & value proposition" as a
+    # blank textarea is a question almost nobody fills in. Ready-made plans are offered above the
+    # list instead - easier to argue with than to invent.
+    plan_tpl = None
+    if key == "gtm_plans" and g.role not in ("viewer", "client"):
+        import plan_templates as PT
+        mine_t, rest_t = PT.for_industry(g.ws["industry"])
+        plan_tpl = dict(mine=mine_t, rest=rest_t, ind=IND.get(g.ws["industry"])["label"])
+    return render_template("crud_list.html", live=live, plan_tpl=plan_tpl, choices=choices, sort=sort, sdir=direction, default_manual=default_manual, can_drag=((sort == "manual" or (sort == "" and default_manual)) and key in MANUAL_ORDER and g.role != "viewer"), dist=dist, layout=LIST_LAYOUT.get(key), view=request.args.get("view", ""), key=key, m=m, rows=rows[:per], more=len(rows) > per, page=page, cols=cols, q=qs, f=f, ffield=ffield, gap_banner=gap_banner, bkeys={"campaigns": ("budget", "spent"), "promotions": ("budget", "spend")}.get(key))
+
+
+@route("/m/gtm_plans/from/<tkey>", methods=["POST"])
+def plan_from_template(tkey):
+    """Create one Launch Plan from a ready-made template, and open it for editing straight away.
+
+    It opens in the editor rather than landing in the list, because the point of the template is
+    the first edit: the person should be looking at the words they need to change.
+    """
+    # The same roles that may build a campaign from a template, written the same way as
+    # templates_use rather than with C.TEAM_MANAGERS, which excludes managers: a manager who can
+    # put a whole dated campaign on the calendar can certainly start a launch plan.
+    #
+    # Every role this excludes is already stopped by app.py's global block on writes, so this is
+    # defence in depth, not the thing holding the door. It is here so the rule stays true if that
+    # block ever changes.
+    if g.role not in ("owner", "admin", "lead", "manager"):
+        abort(403)
+    import plan_templates as PT
+    row = PT.record(tkey)
+    if not row:
+        abort(404)
+    if S.record_count(W()) >= g.plan["records"]:
+        flash("You're at your plan's record limit, so I can't add this.")
+        return redirect(url_for("m_list", key="gtm_plans"))
+    row["workspace_id"] = W()
+    rid = ins("gtm_plans", row)
+    S.audit("create", f"Launch plan from template: {row['name']}")
+    flash("Started from a template. Everything here is a draft — change the bits in [brackets] "
+          "first, then argue with the rest.")
+    return redirect(url_for("m_edit", key="gtm_plans", rid=rid))
 
 
 def _hidden(key):
@@ -3177,6 +3253,19 @@ def ai_studio():
     live = [(k, AI_TASKS[k][0], C.AI_COST.get(k, 1) + C.AI_RESEARCH_EXTRA) for k in AI_TASKS if k in FORCE_RESEARCH and on(k)] if C.AI_WEB_SEARCH else []
     rest = [(k, v[0], C.AI_COST.get(k, 1)) for k, v in AI_TASKS.items() if k not in AI_TASK_FOR and k not in FORCE_RESEARCH and k not in HIDDEN_TASKS and on(k)]
     weekly = sorted(AI_TASKS[k][0] for k in C.AI_TASKS_WEEKLY if k in AI_TASKS)
+    if C.DECK_SERVICE:
+        # In service mode the five on-demand generators are written by a person, in the same
+        # queue as the launch plan. The page offers them as a request; nothing here generates.
+        import studio as ST
+        svc = [(k, AI_TASKS[k][0]) for k in ST.SERVICE_TASKS if k in AI_TASKS]
+        return render_template("ai.html", service=True, svc_tasks=svc, sla=C.DECK_SLA,
+                               weekly=weekly, ind=IND.get(industry), tasks_on=False, paid=S.feature_ok(g.ws, "launch_deck"),
+                               mine=q("SELECT * FROM deck_requests WHERE workspace_id=? AND kind!='deck' "
+                                      "ORDER BY id DESC LIMIT 10", (W(),)),
+                               canwrite=g.role not in ("viewer", "client"),
+                               demo=(g.user["email"] or "").endswith("@demo.debut.invalid"),
+                               tasks=[], n_mine=0, n_live=0, used=0, limit=0, web=False, extra=0,
+                               force=[], voice=g.ws["ai_voice"] or "", lang=g.ws["ai_lang"] or "English", langs=list(AI_LANGS))
     return render_template("ai.html", tasks=mine + live + rest, n_mine=len(mine), n_live=len(live), ind=IND.get(industry), tasks_on=C.ai_live("tasks"),
                            weekly=weekly, paid=g.plan["ai_credits"] > 0, used=S.credits_used(W()), limit=g.plan["ai_credits"], web=C.AI_WEB_SEARCH, extra=C.AI_RESEARCH_EXTRA, force=sorted(FORCE_RESEARCH), voice=g.ws["ai_voice"] or "", lang=g.ws["ai_lang"] or "English", langs=list(AI_LANGS))
 
@@ -3234,7 +3323,7 @@ def ai_guard(cost, feature=None):
     if S.needs_verify(g.user):
         return (jsonify(error="Please verify your email to use AI Studio (use the link in the yellow banner, or press Resend link)."), 403), 0, 0
     used, limit = S.credits_used(W()), g.plan["ai_credits"]
-    if C.AI_DAILY_CAP and q("SELECT COALESCE(SUM(credits),0) c FROM ai_usage WHERE created_at>=?", (dt.datetime.now(dt.timezone.utc).date().isoformat(),), one=True)["c"] + cost > C.AI_DAILY_CAP:
+    if C.AI_DAILY_CAP and q("SELECT COALESCE(SUM(credits),0) c FROM ai_usage WHERE created_at>=?", (S.now_utc().date().isoformat(),), one=True)["c"] + cost > C.AI_DAILY_CAP:
         S.audit("ai_daily_cap_hit")
         return (jsonify(error="AI Studio is very busy today and has reached its daily limit. Please try again tomorrow."), 503), used, limit
     if used + cost > limit:
@@ -3276,6 +3365,15 @@ def api_ai():
     if task in C.AI_TASKS_WEEKLY:
         return jsonify(error="Debut writes this one for your whole industry every week — open "
                              "Live news to read this week's, free on any plan."), 404
+    # Service mode: the five on-demand generators are written by a person too, in the same queue
+    # as the launch plan. Refused here as well as hidden in the page, so a stale tab, a saved
+    # fetch or anyone poking the endpoint cannot start a paid API call behind the mode switch.
+    # The person fulfilling a request is working inside the customer's own workspace and does
+    # need the generator. Everyone else is refused, so the mode switch cannot be walked around
+    # from a stale tab, and only a platform admin can cause the app to spend anything.
+    if C.DECK_SERVICE and not S.is_platform_admin(g.get("user")):
+        return jsonify(error=f"Debut writes this one for you by hand. Ask for it on the page and "
+                             f"it will be with you {C.DECK_SLA} — no credits.", service=True), 404
     research = bool(d.get("research")) or task in FORCE_RESEARCH
     if research and not C.AI_WEB_SEARCH:
         return jsonify(error="Live web research is switched off on this server."), 400
@@ -3330,7 +3428,7 @@ def api_ask():
     counts = {m["title"]: q(f"SELECT COUNT(*) c FROM {key} WHERE workspace_id=?", (W(),), one=True)["c"] for key, m in list(MODULES.items())[:12] if not locked(key)}
     parts.append("WHAT THEY HAVE IN THE APP RIGHT NOW: " + ", ".join(f"{k}: {v}" for k, v in counts.items() if v))
     try:
-        text, _ = claude_call(SYSTEM + "\nYou are 'Ask Debut', a built-in assistant inside the Debut marketing app. You can also point the user to the right page in the app by name (e.g. 'see GTM Plans' or 'check Market Pulse') when that's the real answer.",
+        text, _ = claude_call(SYSTEM + "\nYou are 'Ask Debut', a built-in assistant inside the Debut marketing app. You can also point the user to the right page in the app by name (e.g. 'see Launch Plans' or 'check Market Pulse') when that's the real answer.",
                                "\n".join(parts), 900, research=False)
     except Exception as e:
         return ai_fail(e)
@@ -3825,6 +3923,68 @@ def feedback():
         flash("Thank you! Your feedback reached us. We read every message.")
         return redirect(page if page.startswith("/") and not page.startswith("//") else url_for("dashboard"))
     return render_template("feedback.html", page=page, kinds=FEEDBACK_KINDS)
+
+
+# ----------------------------------------------------------------- prelaunch: what is not ready
+@route("/coming-soon")
+def coming_soon():
+    """Everything not ready yet, why, and a button to say you wanted it.
+
+    Only in the prelaunch edition. In the real one these things either work or are a paid plan
+    away, and a page of excuses would be the wrong thing to show a paying customer.
+    """
+    if not C.PRELAUNCH:
+        abort(404)
+    import comingsoon as CS
+    mine = {r["page"] for r in q("SELECT DISTINCT page FROM feedback WHERE workspace_id=? AND kind='want'", (W(),))}
+    # No vote counts on the customer's page, deliberately. Showing "14 asked" next to one item
+    # and nothing next to another turns an independent answer into a popularity contest, and the
+    # whole value of this page is that each person's answer is their own. The counts are for the
+    # admin console, where they are evidence rather than a nudge.
+    return render_template("coming_soon.html", items=CS.ITEMS, mine=mine)
+
+
+@route("/coming-soon/<key>/want", methods=["POST"])
+def coming_soon_want(key):
+    """Record that this workspace wants that feature. One vote each, and it can be taken back —
+    a count you cannot undo is a count nobody trusts."""
+    if not C.PRELAUNCH:
+        abort(404)
+    import comingsoon as CS
+    if key not in CS.BY_KEY:
+        abort(404)
+    if g.role in ("viewer", "client"):
+        abort(403)
+    had = q("SELECT id FROM feedback WHERE workspace_id=? AND kind='want' AND page=?",
+            (W(), key), one=True)
+    if had:
+        ex("DELETE FROM feedback WHERE workspace_id=? AND kind='want' AND page=?", (W(), key))
+        flash(f"Taken off the list: {CS.label(key)}.")
+    else:
+        note = S.clean_text(request.form.get("note"), 600)
+        ins("feedback", dict(workspace_id=W(), user_id=g.user["id"], kind="want", page=key,
+                             message=note or f"Wants: {CS.label(key)}"))
+        S.audit("want", key)
+        flash(f"Noted — {CS.label(key)}. What people reach for is how we decide what to build next.")
+    return redirect(url_for("coming_soon"))
+
+
+@route("/wish", methods=["POST"])
+def wish():
+    """The one-line prompt on the dashboard in the prelaunch edition."""
+    if not C.PRELAUNCH:
+        abort(404)
+    msg = S.clean_text(request.form.get("wish"), 600)
+    nxt = safe_next(url_for("dashboard"))
+    if not msg:
+        return redirect(nxt)
+    ins("feedback", dict(workspace_id=W(), user_id=g.user["id"], kind="wish",
+                         page=S.clean_text(request.form.get("page"), 200), message=msg))
+    S.audit("wish", msg[:80])
+    S.send_email(C.SUPPORT_EMAIL, f"[{C.APP_NAME}] Wish from {g.ws['name']}",
+                 f"{msg}\n\n---\n{g.user['email']} · {g.ws['name']} · {g.ws['industry']}")
+    flash("Thank you — that goes straight to the person building this.")
+    return redirect(nxt)
 
 
 # ----------------------------------------------------------------- installable app (PWA)

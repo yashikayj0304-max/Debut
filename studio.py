@@ -5,10 +5,14 @@ small: it writes the storyboard (AI when it is switched on, a built-in template 
 and free users always get something), saves the result to the calendar, and suggests promotions from the
 workspace's own key dates, industry and live-news terms."""
 import json, re, datetime as dt
+import secrets
+from urllib.parse import quote
 from flask import Blueprint, render_template, request, jsonify, redirect, url_for, flash, g, abort
 import config as C
 import services as S
 import industries as IND
+import festivals as FEST
+import fact_examples as FEG
 from db import q, ex, ins
 
 bp = Blueprint("studio", __name__)
@@ -556,18 +560,409 @@ def launch_deck_write():
 
 
 # ---------------------------------------------------------------- launch deck (paid)
+DECK_REQ_STATUS = ("new", "working", "done")
+
+
+def _my_requests(kind="deck"):
+    return q("SELECT * FROM deck_requests WHERE workspace_id=? AND kind=? ORDER BY id DESC LIMIT 20",
+             (W(), kind))
+
+
+@bp.route("/launch-deck/request", methods=["POST"])
+def deck_request():
+    """"Build my launch plan for me." Writes a row; it does not call the API or promise that
+    anything was generated. The person fulfilling it does that, by hand, in this workspace."""
+    if g.role in ("client", "viewer"):
+        abort(403)
+    if not C.DECK_SERVICE:
+        abort(404)
+    # The demo workspace has a made-up business, a made-up industry and nobody behind it. A request
+    # from there is a real job in a real person's queue for a shop that does not exist.
+    #
+    # Unreachable over HTTP today: app.py's before_request blocks every write from a demo account
+    # before it gets here, with its own 403. Kept deliberately, as the guard that does not depend
+    # on this route being classified as a write somewhere else. The thing a demo visitor actually
+    # sees is the template's own branch, which hides the form rather than 403-ing them.
+    if _is_demo():
+        flash("This is the read-only demo. Make your own workspace and we will build yours properly.")
+        return redirect(url_for("studio.launch_deck"))
+    # The templates on this page are free. Having a plan built by hand is the paid thing, because
+    # on the other end of it is a person's afternoon.
+    if not S.feature_ok(g.ws, "launch_deck"):
+        flash("Having your plan built for you is on paid plans. The templates on this page are "
+              "yours either way.")
+        return redirect(url_for("billing.billing"))
+    name = S.clean_text(request.form.get("name"), 80)
+    if not name:
+        flash("Tell us what you are launching first, then send it.")
+        return redirect(url_for("studio.launch_deck"))
+    # One open request at a time per workspace. Without this a double tap on a phone sends two,
+    # and the queue shows two of the same thing to work through.
+    open_now = q("SELECT id FROM deck_requests WHERE workspace_id=? AND kind='deck' AND status!='done' "
+                 "ORDER BY id DESC", (W(),), one=True)
+    if open_now:
+        flash("You already have a request with us. We will come back on that one first — "
+              "reply to it if you want to change anything.")
+        return redirect(url_for("studio.launch_deck"))
+    # An unpaid request still counts as open above, so without this a customer who closed the
+    # payment page would be locked out of asking for anything, for ever, with no way back.
+    day = S.clean_text(request.form.get("launch_date"), 10)
+    try:
+        dt.date.fromisoformat(day)
+    except ValueError:
+        day = ""
+    contact = S.clean_text(request.form.get("contact"), 60)
+    # Priced work starts as 'unpaid' and is deliberately kept out of the work queue until the
+    # money arrives. Free (DECK_PRICE=0) goes straight in, as it did before there was a price.
+    price = C.DECK_PRICE
+    rid = ins("deck_requests", dict(
+        workspace_id=W(), user_id=g.user["id"], kind="deck", name=name,
+        one_line=S.clean_text(request.form.get("one_line"), 120),
+        launch_date=day,
+        channel=S.clean_text(request.form.get("channel"), 30),
+        notes=S.clean_text(request.form.get("notes"), 600),
+        contact=contact, amount=price, paid=0 if price else 1,
+        status="unpaid" if price else "new"))
+    link = ref = ""
+    if price:
+        import billing as BILL
+        link, ref = BILL.deck_payment_link(rid, price, f"Launch plan: {name}",
+                                           email=g.user["email"] or "", phone=contact)
+        if link:
+            ex("UPDATE deck_requests SET pay_link=?, pay_ref=? WHERE id=?", (link, ref, rid))
+
+    # The email goes out whatever happened to the payment, because an unpaid request is still
+    # something to know about and chase. An earlier draft sent it only on the free path, which
+    # would have meant the priced requests - the ones with money attached - were the silent ones.
+    money = ("no charge" if not price
+             else f"₹{price}, payment link sent" if link
+             else f"₹{price} OWING — payments are not switched on on this server")
+    S.audit("deck_request", f"Asked for a launch plan: {name} ({money})")
+    S.send_email(C.SUPPORT_EMAIL, f"[{C.APP_NAME}] Launch plan request — {g.ws['name']}",
+                 f"{g.ws['name']} ({S.plan_of(g.ws)['name']}) asked for a launch plan.\n\n"
+                 f"Launching: {name}\nOne line: {S.clean_text(request.form.get('one_line'), 120)}\n"
+                 f"Launch day: {day or 'not given'}\nChannel: {S.clean_text(request.form.get('channel'), 30)}\n"
+                 f"Contact: {contact or g.user['email']}\nPayment: {money}\n\n"
+                 f"{S.clean_text(request.form.get('notes'), 600)}\n\n"
+                 f"Queue: {S.app_url()}{url_for('admin.deck_queue')}")
+    if link:
+        return redirect(link)
+    if price:
+        flash(f"Sent. Payments are not switched on yet, so nothing was charged — this one is "
+              f"recorded as ₹{price} owing. We will be in touch {C.DECK_SLA}.")
+    else:
+        flash(f"Sent. Your plan will be with you {C.DECK_SLA}. It lands right here, on this page.")
+    return redirect(url_for("studio.launch_deck"))
+
+
+@bp.route("/launch-deck/request/<int:rid>/cancel", methods=["POST"])
+def deck_request_cancel(rid):
+    """Drop a request that was never paid for, so the customer can ask again.
+
+    Only an unpaid one, and only their own. Anything already paid for or being worked on is not
+    the customer's to delete - that is a conversation, not a button.
+    """
+    if g.role in ("client", "viewer"):
+        abort(403)
+    row = q("SELECT * FROM deck_requests WHERE id=? AND workspace_id=?", (rid, W()), one=True) or abort(404)
+    if row["paid"] or row["status"] != "unpaid":
+        flash("That one is already with us. Reply to your email and we will sort it out.")
+        return redirect(url_for("studio.launch_deck"))
+    ex("DELETE FROM deck_requests WHERE id=? AND workspace_id=? AND paid=0 AND status='unpaid'",
+       (rid, W()))
+    S.audit("deck_request_cancel", f"#{rid} {row['name']}")
+    flash("Cancelled. You can ask for a different one whenever you like.")
+    return redirect(url_for("studio.launch_deck"))
+
+
+SERVICE_TASKS = ("gtm_plan", "competitor", "report", "event_plan", "problem_assessment")
+
+
+@bp.route("/ai/request", methods=["POST"])
+def ai_request():
+    """The AI Studio's five on-demand generators, asked for rather than generated.
+
+    Same table, same queue and same promise as the launch plan - one list to work through, not
+    two. The fields are the ones the generator's own form already asked for, so nothing extra is
+    demanded of the customer to switch the mode.
+    """
+    if g.role in ("client", "viewer"):
+        abort(403)
+    if not C.DECK_SERVICE:
+        abort(404)
+    if _is_demo():                                   # see the note on deck_request: app.py gets here first
+        flash("This is the read-only demo.")
+        return redirect(url_for("ai_studio"))
+    import modules as MOD
+    kind = (request.form.get("kind") or "").strip()
+    if kind not in SERVICE_TASKS:
+        abort(400)
+    if not S.feature_ok(g.ws, "launch_deck"):
+        flash("Having these written for you is on paid plans.")
+        return redirect(url_for("billing.billing"))
+    what = S.clean_text(request.form.get("name"), 80)
+    if not what:
+        flash("Say what it is about first, then send it.")
+        return redirect(url_for("ai_studio"))
+    open_now = q("SELECT id FROM deck_requests WHERE workspace_id=? AND kind=? AND status!='done'",
+                 (W(), kind), one=True)
+    if open_now:
+        flash("You already have one of these with us. We will come back on that one first.")
+        return redirect(url_for("ai_studio"))
+    label = MOD.AI_TASKS.get(kind, (kind,))[0]
+    ins("deck_requests", dict(
+        workspace_id=W(), user_id=g.user["id"], kind=kind, name=what,
+        one_line=S.clean_text(request.form.get("audience"), 120),
+        notes=S.clean_text(request.form.get("extra"), 600),
+        contact=S.clean_text(request.form.get("contact"), 60), status="new"))
+    S.audit("ai_request", f"Asked for {label}: {what}")
+    S.send_email(C.SUPPORT_EMAIL, f"[{C.APP_NAME}] {label} — {g.ws['name']}",
+                 f"{g.ws['name']} ({S.plan_of(g.ws)['name']}, {g.ws['industry']}) asked for: {label}\n\n"
+                 f"About: {what}\nAudience: {S.clean_text(request.form.get('audience'), 120)}\n"
+                 f"Contact: {S.clean_text(request.form.get('contact'), 60) or g.user['email']}\n\n"
+                 f"{S.clean_text(request.form.get('extra'), 600)}\n\n"
+                 f"Queue: {S.app_url()}{url_for('admin.deck_queue')}")
+    flash(f"Sent. Your {label.lower()} will be with you {C.DECK_SLA}.")
+    return redirect(url_for("ai_studio"))
+
+
 @bp.route("/launch-deck")
 def launch_deck():
     if g.role == "client":
         abort(403)
+    # Service mode hides the builder from customers, not from the person doing the work. Whoever
+    # fulfils a request opens the customer's workspace from the queue and adds ?build=1 to get
+    # the real builder; only a platform admin can, and only they can spend the API credit.
+    if C.DECK_SERVICE and not (request.args.get("build") and S.is_platform_admin(g.get("user"))):
+        return _deck_service_page()
     brand = S.brand_shades(g.ws)
     cfg = dict(ind=g.ws["industry"] or "general", brand=g.ws["name"].replace(" (demo)", ""), pri=(brand or {}).get("pri") or g.ws["brand_color"] or "#6a3df0", sec=g.ws["secondary_color"] or "#ff4f9a",
                logo=g.ws["logo_url"] or "", today=S.today().isoformat(), paid=S.feature_ok(g.ws, "launch_deck"), canwrite=g.role not in ("viewer",) and not _is_demo(),
                prefill=_trim(request.args.get("name"), 80), facts=brand_facts(g.ws),
+               # The deck plans fifteen dated pieces and had no idea what any of those days were, so a
+               # launch set for 30 December put "Before you buy" on Christmas Day and "3 reasons" on New
+               # Year's Day. It now gets the calendar for the window a launch can be placed in, and a
+               # piece that lands on one of these days is written for the day instead of through it.
+               fest=[dict(d=d, n=n) for n, d, _k in FEST.between(S.today().isoformat(),
+                                                                 (S.today() + dt.timedelta(days=550)).isoformat())],
                ai=C.ai_live("launch_deck") and not _is_demo() and g.role != "client")
     import modules as MOD
     return render_template("launch_deck.html", cfg=cfg, chans=MOD.CHANNELS, plan_name=S.plan_of(g.ws)["name"],
-                           fact_fields=FACT_FIELDS, facts=brand_facts(g.ws), missing=facts_missing(g.ws))
+                           # The examples in these boxes were all the kulhad gift box, whatever the
+                           # business was. A skincare brand being shown someone else's masala chai as
+                           # the model answer is how a form starts feeling like a demo.
+                           fact_fields=FEG.for_industry(FACT_FIELDS, g.ws["industry"]),
+                           facts=brand_facts(g.ws), missing=facts_missing(g.ws))
+
+
+def _deck_service_page():
+    """The Launch Deck when LAUNCH_DECK_MODE=service.
+
+    Two things, in this order: the ready-made templates, which cost nothing and work right now,
+    and a form that asks a person to build the plan. The templates come first deliberately - a
+    shop owner who can solve it themselves in one tap should not be made to wait for us.
+
+    Their own plans and any request they have already sent are listed underneath, so the page
+    answers "where is mine?" without anyone having to ask.
+    """
+    import playbooks as P
+    plans = q("SELECT id, name, launch_date, created_at FROM gtm_plans WHERE workspace_id=? "
+              "ORDER BY id DESC LIMIT 6", (W(),))
+    return render_template(
+        "launch_deck_service.html",
+        groups=P.grouped(), books=P.PLAYBOOKS, summary=P.summary, today=S.today().isoformat(),
+        reqs=_my_requests(), plans=plans, chans=["Instagram", "LinkedIn", "Facebook", "YouTube", "WhatsApp"],
+        sla=C.DECK_SLA, price=C.DECK_PRICE,
+        paid=S.feature_ok(g.ws, "launch_deck"), plan_name=S.plan_of(g.ws)["name"],
+        canwrite=g.role not in ("viewer", "client"), demo=_is_demo(),
+        # What they can be asked about is what the deck would have asked them anyway.
+        prefill=_trim(request.args.get("name"), 80))
+
+
+def _deck_plan(camp, out):
+    """One Launch Plans row standing for this deck.
+
+    The deck was never stored. It fanned out into content_items, tasks, launch_checklist and
+    key_dates and then stopped existing, so there was nothing to open later, nothing to print and
+    nothing to send anyone - and the one thing a person wants to do with a plan is show it to the
+    designer who has to make it.
+
+    The pieces are already tagged with the campaign name, so this does not duplicate them: it
+    records the header, and the shared view reads the rest back by that name. One source of truth,
+    so editing a post updates the plan rather than leaving two copies to drift.
+    """
+    have = q("SELECT id FROM gtm_plans WHERE workspace_id=? AND name=?", (W(), camp), one=True)
+    if have:
+        return have["id"]
+    dates = sorted(it["date"] for it in out)
+    chans = sorted({it.get("channel") or "Instagram" for it in out})
+    facts = brand_facts(g.ws)
+    return ins("gtm_plans", dict(
+        workspace_id=W(), name=camp, product=_trim(facts.get("prod"), 200), stage="Pre-launch",
+        launch_date=dates[0] if dates else S.today().isoformat(),
+        channels=", ".join(chans),
+        goal=f"Launch {camp} with {len(out)} pieces between {dates[0]} and {dates[-1]}." if dates else "",
+        notes=f"Made by the Launch Deck on {S.today().isoformat()}. The posts, tasks and checklist "
+              f"steps for this plan all carry the campaign name \u201c{camp}\u201d."))
+
+
+# ------------------------------------------------------- sending a saved deck on to the rest of the app
+# A deck is fifteen dated pieces, and saving it to the calendar only says when each one goes out. The work
+# of making them, the steps around the launch and the date itself live in three other places, and until now
+# the user had to copy them across by hand. These build the rows instead, from the deck that was just saved.
+#
+# LEAD_DAYS: how long before publish day the making of a piece has to start. A reel is shot, cut and
+# captioned; a story is a phone photo on the day. The task is due on that earlier date, not on publish day,
+# because a to-do that falls due the morning it has to go out is already late.
+LEAD_DAYS = {"reel": 5, "carousel": 3, "post": 2, "story": 1}
+
+
+def _deck_tasks(camp, out):
+    """One making-it task per piece, due by its lead time. Skips titles this campaign already has."""
+    have = {(r["title"] or "").strip().lower()
+            for r in q("SELECT title FROM tasks WHERE workspace_id=? AND related=?", (W(), camp))}
+    made, today = 0, S.today()
+    for it in out:
+        d = dt.date.fromisoformat(it["date"])
+        due = d - dt.timedelta(days=LEAD_DAYS.get(it["kind"], 2))
+        if due < today:                       # a lead time that has already run out is due now, not in the past
+            due = today
+        title = f"Make: {it['title']}"
+        if title.strip().lower() in have:
+            continue
+        # Urgent inside three days, High inside a week, Medium after that - the publish date is fixed, so
+        # the only thing that can give is when someone starts.
+        gap = (d - today).days
+        pri = "Urgent" if gap <= 3 else ("High" if gap <= 7 else "Medium")
+        ins("tasks", dict(workspace_id=W(), title=title, description=f"{FORMAT_OF.get(it['kind'], 'Post')} for {camp}. Goes out {it['date']}.",
+                          assignee="", due_date=due.isoformat(), priority=pri, status="To do", related=camp))
+        have.add(title.strip().lower())
+        made += 1
+    return made
+
+
+def _deck_checklist(camp, out):
+    """The steps around a launch that are not posts: approval, accounts, the day itself, the review."""
+    have = {(r["item"] or "").strip().lower()
+            for r in q("SELECT item FROM launch_checklist WHERE workspace_id=?", (W(),))}
+    first = dt.date.fromisoformat(min(it["date"] for it in out))
+    last = dt.date.fromisoformat(max(it["date"] for it in out))
+    rows = [("Content", f"Approve the captions and designs for {camp}", first - dt.timedelta(days=3)),
+            ("Channels", f"Connect the accounts you will publish {camp} from", first - dt.timedelta(days=2)),
+            ("Launch", f"{camp} goes live", first),
+            ("Post-launch", f"Review what {camp} actually did", last + dt.timedelta(days=7))]
+    made = 0
+    for phase, item, due in rows:
+        if item.strip().lower() in have:
+            continue
+        ins("launch_checklist", dict(workspace_id=W(), item=item, phase=phase, owner="",
+                                     due_date=max(due, S.today()).isoformat(), status="To do",
+                                     notes=f"Added with the {camp} deck."))
+        made += 1
+    return made
+
+
+def _deck_key_date(camp, out):
+    """The launch day itself, so it shows on the calendar even in a month with no posts in it."""
+    first = min(it["date"] for it in out)
+    name = f"{camp} goes live"
+    if q("SELECT id FROM key_dates WHERE workspace_id=? AND name=? AND date=?", (W(), name, first)):
+        return 0
+    ins("key_dates", dict(workspace_id=W(), name=name, date=first, kind="Internal",
+                          notes=f"First piece of the {camp} deck."))
+    return 1
+
+
+def _plan_or_404(pid):
+    return q("SELECT * FROM gtm_plans WHERE id=? AND workspace_id=?", (pid, W()), one=True) or abort(404)
+
+
+def _plan_parts(plan):
+    """Everything carrying this plan's campaign name: its posts, its checklist steps, its jobs.
+
+    The pieces are read back from content_items rather than kept as a copy inside the plan. A
+    stored copy would be a second version of every caption, and the moment somebody edited a post
+    the printed plan and the calendar would disagree - with no way to tell which was right. This
+    costs three queries and cannot drift.
+    """
+    name = plan["name"] or ""
+    items = [dict(title=r["title"], date=r["publish_date"], channel=r["channel"], format=r["format"],
+                  caption=r["copy"], hashtags=r["hashtags"], cta=r["cta"])
+             for r in q("SELECT title, publish_date, channel, format, copy, hashtags, cta FROM content_items "
+                        "WHERE workspace_id=? AND campaign=? ORDER BY publish_date, id",
+                        (plan["workspace_id"], name))]
+    steps = q("SELECT item, phase, due_date FROM launch_checklist WHERE workspace_id=? AND notes LIKE ? ORDER BY due_date",
+              (plan["workspace_id"], f"%{name}%"))
+    jobs = q("SELECT title, due_date, assignee FROM tasks WHERE workspace_id=? AND related=? ORDER BY due_date",
+             (plan["workspace_id"], name))
+    return items, steps, jobs
+
+
+def _wa_link(plan, items):
+    """A plain wa.me link. No Business API, no provider, no approval, no per-message charge - the
+    plan as text, handed to whichever chat the owner already lives in."""
+    lines = [plan["name"] or "Launch plan"]
+    for i in items[:12]:
+        lines.append(f"{i.get('date', '')} - {i.get('title', '')}")
+    if len(items) > 12:
+        lines.append(f"...and {len(items) - 12} more")
+    return "https://wa.me/?text=" + quote("\n".join(lines)[:1500])
+
+
+def _plan_by_token(token):
+    """A plan by its share token, or None.
+
+    The `share_token!=''` half is the part that matters: every unshared plan carries an empty
+    token, so without it one empty string would be a key to all of them. The URL space cannot
+    currently produce an empty token, which is exactly why this is worth keeping and worth
+    testing directly - the protection must not depend on a routing detail staying as it is.
+    """
+    if not token or not token.strip():
+        return None
+    return q("SELECT * FROM gtm_plans WHERE share_token=? AND share_token!=''", (token,), one=True)
+
+
+@bp.route("/plan/<int:pid>")
+def plan_view(pid):
+    plan = _plan_or_404(pid)
+    items, steps, jobs = _plan_parts(plan)
+    share = url_for("studio.plan_public", token=plan["share_token"], _external=True) if plan["share_token"] else ""
+    return render_template("launch_plan.html", plan=plan, items=items, steps=steps, jobs=jobs,
+                           share_url=share, wa_url=_wa_link(plan, items), public=False)
+
+
+@bp.route("/plan/<int:pid>/print")
+def plan_print(pid):
+    plan = _plan_or_404(pid)
+    items, steps, jobs = _plan_parts(plan)
+    return render_template("launch_plan.html", plan=plan, items=items, steps=steps, jobs=jobs,
+                           share_url="", wa_url="", public=False, printing=True, bare=True)
+
+
+@bp.route("/plan/<int:pid>/share", methods=["POST"])
+def plan_share(pid):
+    if g.role in ("viewer", "client"):
+        abort(403)
+    plan = _plan_or_404(pid)
+    if request.form.get("off"):
+        ex("UPDATE gtm_plans SET share_token='' WHERE id=? AND workspace_id=?", (pid, W()))
+        S.audit("plan_share", f"Stopped sharing the plan “{plan['name']}”")
+    else:
+        ex("UPDATE gtm_plans SET share_token=? WHERE id=? AND workspace_id=?",
+           (secrets.token_urlsafe(18), pid, W()))
+        S.audit("plan_share", f"Made a share link for the plan “{plan['name']}”")
+    return redirect(url_for("studio.plan_view", pid=pid))
+
+
+@bp.route("/p/<token>")
+def plan_public(token):
+    """Read-only, no sign-in. Same shape as a shared board: the token is the whole credential, so
+    it is long, random, and withdrawn by clearing the column."""
+    plan = _plan_by_token(token) or abort(404)
+    ws = q("SELECT * FROM workspaces WHERE id=?", (plan["workspace_id"],), one=True) or abort(404)
+    items, steps, jobs = _plan_parts(plan)
+    return render_template("launch_plan.html", plan=plan, items=items, steps=steps, jobs=jobs,
+                           ws=ws, share_url="", wa_url="", public=True, bare=True, hide_chrome=True)
 
 
 @bp.route("/launch-deck/create", methods=["POST"])
@@ -607,8 +1002,25 @@ def launch_deck_create():
         rid = ins("content_items", dict(workspace_id=W(), status="Planned", title=title, channel=chan, format=FORMAT_OF[kind], publish_date=date, copy=str(it.get("caption") or "")[:2200],
                                         cta=_trim(it.get("cta"), 80), hashtags=tags, studio=blob, thumb=thumb, campaign=camp))
         out.append(dict(id=rid, title=title, date=date, kind=kind, url=url_for("studio.studio", item=rid)))
-    S.audit("launch_deck", f"Launch deck “{camp}”: {len(out)} posts added to the calendar")
-    return jsonify(ok=True, items=out, calendar=url_for("calendar_view"))
+    # Where else this deck goes. The toggles come from the page and default on, so the ordinary save does
+    # the whole job; anyone who only wants dates in the calendar can turn the rest off before saving.
+    send = d.get("send") if isinstance(d.get("send"), dict) else {}
+    want = lambda k: send.get(k, True) is not False
+    also = dict(tasks=0, checklist=0, dates=0, plan=0)
+    if out:
+        also["plan"] = _deck_plan(camp, out)        # always: this is the record of the deck itself
+        if want("tasks"):
+            also["tasks"] = _deck_tasks(camp, out)
+        if want("checklist"):
+            also["checklist"] = _deck_checklist(camp, out)
+        if want("dates"):
+            also["dates"] = _deck_key_date(camp, out)
+    S.audit("launch_deck", f"Launch deck “{camp}”: {len(out)} posts on the calendar, "
+                           f"{also['tasks']} tasks, {also['checklist']} checklist steps, {also['dates']} key dates")
+    return jsonify(ok=True, items=out, calendar=url_for("calendar_view"), also=also,
+                   plan=url_for("studio.plan_view", pid=also["plan"]) if also.get("plan") else "",
+                   links=dict(tasks=url_for("m_list", key="tasks"), checklist=url_for("m_list", key="launch_checklist"),
+                              dates=url_for("m_list", key="key_dates")))
 
 
 # ------------------------------------------------------------- rewriting a template in the brand's own words

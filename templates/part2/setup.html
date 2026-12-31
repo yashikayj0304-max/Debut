@@ -18,5 +18,9 @@
 {% endfor %}
 </div>
 
+<p class="muted">This copy of Debut is build <b>{{ build }}</b>. If a fix you are expecting is not
+here, compare that against the build it shipped in before looking for the fault anywhere else — a
+deploy that has not happened looks exactly like a fix that did not work.</p>
+
 <p class="muted">Settings are environment variables on your host — on Render that is your service's <b>Environment</b> tab. Changing one restarts the app, and this page tells you straight away whether it worked. <code>DEPLOY.md</code> in the code has the full list.</p>
 {% endblock %}

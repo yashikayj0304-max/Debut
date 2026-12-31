@@ -80,6 +80,88 @@ def _address():
     return dict(key="url", name="Your web address", state=OK, detail=url, fix="")
 
 
+def _festivals():
+    """Does the festival calendar still reach far enough ahead to plan against?"""
+    import festivals as FEST
+    months = FEST.months_covered()
+    if months >= 12:
+        return dict(key="festivals", name="Festival calendar", state=OK,
+                    detail=f"Covers the next {months} months.", fix="")
+    state = BAD if months < 4 else WARN
+    return dict(key="festivals", name="Festival calendar", state=state,
+                detail=f"Only {months} months of festivals are left. Launch decks stop noticing "
+                       "holidays once a plan runs past the end of the list, and nothing on the page "
+                       "says so - the posts just land on Diwali as though it were a Tuesday.",
+                fix="Add next year's dates to festivals.py (see the notes at the top of that file).")
+
+
+def _deck_mode():
+    """Which way the Launch Deck is offered, and whether a person is actually behind the promise."""
+    import config as C
+    from db import q
+    if not C.DECK_SERVICE:
+        return dict(key="deckmode", name="Launch deck", state=OK,
+                    detail="Self-serve: customers build their own deck on the spot.", fix="")
+    try:
+        waiting = q("SELECT COUNT(*) c FROM deck_requests WHERE status!='done'", one=True)["c"]
+    except Exception:
+        waiting = 0
+    money = (f" ₹{C.DECK_PRICE} a plan, "
+             + ("collected through Razorpay." if C.BILLING_MODE == "razorpay" and C.RAZORPAY_KEY_ID
+                else "but payments are NOT switched on, so requests arrive unpaid.")) if C.DECK_PRICE else " Free."
+    detail = (f"Built for you, promised “{C.DECK_SLA}”.{money} {waiting} waiting." if waiting
+              else f"Built for you, promised “{C.DECK_SLA}”.{money} Nothing waiting.")
+    if C.DECK_PRICE and not (C.BILLING_MODE == "razorpay" and C.RAZORPAY_KEY_ID):
+        return dict(key="deckmode", name="Launch deck", state=WARN, detail=detail,
+                    fix="Requests are recorded as owing and nothing is charged. To take the money, "
+                        "set BILLING_MODE=razorpay with RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET, "
+                        "and point a Razorpay webhook for payment_link.paid at /webhooks/razorpay "
+                        "with RAZORPAY_WEBHOOK_SECRET. Without that webhook a paid plan never "
+                        "reaches your queue.")
+    # Not a fault, but it is the one setting where the app makes a promise on a person's behalf,
+    # so it says plainly who has to keep it.
+    return dict(key="deckmode", name="Launch deck", state=WARN if waiting else OK, detail=detail,
+                fix=("Open the queue and work through it — the promise on the request form is a "
+                     "person's, not the app's. To change the wording set DECK_SLA, or set "
+                     "LAUNCH_DECK_MODE=auto to go back to self-serve.") if waiting else "")
+
+
+def _ratelimit():
+    """Are the rate limits shared between workers, or does each one keep its own?"""
+    import os
+    workers = int(os.environ.get("WEB_CONCURRENCY") or 3)
+    if C.REDIS_URL:
+        return dict(key="ratelimit", name="Rate limits", state=OK,
+                    detail="Shared storage is configured, so every limit is counted once across all workers.",
+                    fix="")
+    if workers > 1:
+        return dict(key="ratelimit", name="Rate limits", state=WARN,
+                    detail=f"Running {workers} workers with in-memory limits, so each worker counts on its "
+                           "own and a general limit is effectively "
+                           f"{workers}\u00d7 what it says. Sign-in, sign-up and password reset are counted "
+                           "in the database instead, so accounts are still protected.",
+                    fix="Set RATELIMIT_STORAGE_URI (or REDIS_URL) to a Redis, or set WEB_CONCURRENCY=1.")
+    return dict(key="ratelimit", name="Rate limits", state=OK,
+                detail="One worker, so the in-memory counts are accurate.", fix="")
+
+
+def _company():
+    """The name printed on the public footer, the Contact page and the Privacy policy."""
+    name = (C.COMPANY_NAME or "").strip()
+    if not name or name.lower() in ("your company pvt ltd", "your company", "company name"):
+        return dict(key="company", name="Your registered business name", state=BAD,
+                    detail="The public footer, the Contact page and the Privacy policy are printing a "
+                           "placeholder instead of a business name.",
+                    fix="Set COMPANY_NAME to the name you are registered under.")
+    if name == C.APP_NAME:
+        return dict(key="company", name="Your registered business name", state=WARN,
+                    detail=f"The footer says \u201c{name}\u201d, which is the product's name rather than a "
+                           "registered business. Razorpay puts the registered name on the invoice, so these "
+                           "should match before you take payments.",
+                    fix="Set COMPANY_NAME to the name you are registered under, e.g. \u201cAcme Labs Pvt Ltd\u201d.")
+    return dict(key="company", name="Your registered business name", state=OK, detail=name, fix="")
+
+
 def _instagram(igs, failed):
     if not igs:
         return dict(key="instagram", name="Instagram posting", state=OFF,
@@ -163,11 +245,11 @@ def checks(wid):
     """Every check, worst first, so the thing that needs doing is at the top."""
     igs, failed = _rows_live(wid)
     out = []
-    for fn, args in ((_address, ()), (_storage, ()), (_email, ()), (_database, ()), (_instagram, (igs, failed)),
+    for fn, args in ((_address, ()), (_company, ()), (_deck_mode, ()), (_ratelimit, ()), (_festivals, ()), (_storage, ()), (_email, ()), (_database, ()), (_instagram, (igs, failed)),
                      (_billing, ()), (_ai, ()), (_errors, ())):
         try:
             out.append(fn(*args))
-        except Exception as e:      # a broken check must not hide the other seven
+        except Exception as e:      # a broken check must not hide the others
             out.append(dict(key=getattr(fn, "__name__", "?").strip("_"), name="Check failed", state=WARN,
                             detail=f"Debut could not run this check: {e}", fix=""))
     rank = {BAD: 0, WARN: 1, OFF: 2, OK: 3}

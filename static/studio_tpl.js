@@ -103,7 +103,7 @@
     ["made-strip", "How it is made", "post", function (t, B) { return { slides: [S("strip", "How your " + t.prod.toLowerCase() + " is made", t.steps), S("cta", t.cta, B)], hook: t.e + " How your " + t.prod.toLowerCase() + " is made", body: t.steps.split(";").slice(0, 3).join(". ") + ".", cta: t.cta + "." }; }],
     ["menu-card", "Price list", "post", function (t, B) { return { slides: [S("menu", t.n + " price list", t.menu), S("cta", t.cta, B)], hook: t.e + " " + t.n + " price list", body: t.menu.split(";").slice(0, 3).join(". ") + ".", cta: t.cta + "." }; }],
     ["event-invite", "Event invite", "post", function (t, B, d) { return { slides: [S("event", "Join us for " + t.n, (d ? d.split(" ").reverse().join(" ") : "Sat 25") + "; 6 PM onwards; Add your venue here"), S("cta", "Save your spot", t.cta)], hook: t.e + " You are invited: " + t.n, body: "Join us" + (d ? " on " + d : "") + ". Add your venue and time in the image.", cta: t.cta + " to save your spot." }; }],
-    ["launch-ribbon", "New ribbon", "post", function (t, B) { return { slides: [S("ribbon", Cap(t.prod) + " is here", (t.fo ? "Made" + t.fo + "; NEW" : "NEW")), S("cta", t.cta, B)], hook: t.e + " New: " + Cap(t.prod), body: "Meet our " + t.prod.toLowerCase() + t.fo + ". " + t.feats.replace(/;/g, ", ") + ".", cta: t.cta + "." }; }],
+    ["launch-ribbon", "New ribbon", "post", function (t, B) { return { slides: [S("ribbon", Cap(t.prod) + " is here", (t.fo ? "Made" + t.fo + "; NEW" : "NEW")), S("cta", t.cta, B)], hook: t.e + " New: " + Cap(t.prod) + t.fo, body: t.feats.replace(/;/g, ", ") + ".", cta: t.cta + "." }; }],
     ["stat-trio", "3 numbers", "post", function (t, B) { return { slides: [S("stat3", "Why " + B, t.nums), S("cta", t.cta, B)], hook: t.e + " " + t.nums.split(";")[0], body: t.nums.replace(/;/g, ". ") + ".", cta: t.cta + "." }; }],
     ["magazine-cover", "Magazine cover", "post", function (t, B) { return { slides: [S("magazine", "The " + t.n + " edit", "Our picks, stories and offers; Issue " + t.n.split(" ")[0]), S("cta", t.cta, B)], hook: t.e + " The " + t.n + " edit", body: "Our picks, our stories and one special offer for " + t.n + ".", cta: t.cta + "." }; }],
     ["picks-collage", "Picks collage", "post", function (t, B) { return { slides: [S("collage", "Our " + t.n + " picks", t.feats + "; " + t.prod), S("cta", t.cta, B)], hook: t.e + " Our " + t.n + " picks", body: t.feats.replace(/;/g, ", ") + ".", cta: t.cta + "." }; }],
@@ -111,7 +111,7 @@
     ["how-it-works", "How it works", "carousel", function (t, B) { return { slides: [S("cover", "How it works", B + " · " + t.n + " " + t.e), S("timeline", "4 easy steps", t.steps), S("cta", t.cta, B)], hook: "How it works " + t.e, body: t.steps.split(";").map(function (x, i) { return (i + 1) + ") " + x; }).join(" "), cta: t.cta + "." }; }],
     ["coupon-story", "Coupon story", "story", function (t, B, d) { return { slides: [S("ribbon", "A gift for " + t.n, "Swipe up for your code; NEW"), S("coupon", t.off, t.code + "; " + (d ? "Valid till " + d : "Valid this week") + "; On your " + t.n + " order"), S("cta", t.cta, B)], hook: t.e + " A gift for " + t.n, body: "Use code " + t.code + ".", cta: t.cta + "." }; }],
     ["event-story", "Event story", "story", function (t, B, d) { return { slides: [S("bold", "You are invited"), S("event", t.n + " at " + B, (d ? d.split(" ").reverse().join(" ") : "Sat 25") + "; 6 PM onwards; Add your venue here"), S("cta", "Save your spot", t.cta)], hook: t.e + " You are invited", body: "Join us for " + t.n + ".", cta: t.cta + "." }; }],
-    ["spotlight", "Product spotlight", "post", function (t, B) { return { slides: [S("spotlight", Cap(t.prod) + t.fo, t.feats, { emoji: t.e }), S("cta", t.cta, B)], hook: t.e + " " + Cap(t.prod) + t.fo, body: "Meet our " + t.prod.toLowerCase() + ". " + t.feats.replace(/;/g, ", ") + ".", cta: t.cta + ". Link in bio." }; }],
+    ["spotlight", "Product spotlight", "post", function (t, B) { return { slides: [S("spotlight", Cap(t.prod) + t.fo, t.feats, { emoji: t.e }), S("cta", t.cta, B)], hook: t.e + " " + Cap(t.prod) + t.fo, body: t.feats.replace(/;/g, ", ") + ".", cta: t.cta + ". Link in bio." }; }],
     ["stop-scroll", "Stop scrolling reel", "reel", function (t, B) { return { slides: [S("bold", "Stop scrolling", t.n + " " + t.e), S("bold", t.prod && t.prod.charAt(0) !== "[" ? Cap(t.prod) + " is here" : "It is here"), S("price", t.price[0], t.prod + "; " + t.price[1] + "; " + t.price[2]), S("cta", t.cta, B)], hook: "Stop scrolling " + t.e, body: t.n + " is here." + (t.price[2] ? " " + t.price[2] + "." : ""), cta: t.cta + "." }; }],
     ["three-reasons", "3 reasons", "carousel", function (t, B) { return { slides: [S("cover", "3 reasons to choose " + B, t.n + " " + t.e), S("split", t.why[0], "Why it matters for " + t.n + ".", { emoji: "1️⃣" }), S("split", t.why[1], "Small things, big difference.", { emoji: "2️⃣" }), S("split", t.why[2], "Ask us and we will help.", { emoji: "3️⃣" }), S("cta", t.cta, B)], hook: "3 reasons to choose us " + t.e, body: t.why.join(". ") + ".", cta: t.cta + "." }; }],
     ["offer-ends", "Offer ends soon", "story", function (t, B, d) { return { slides: [S("countdown", "3", "days left for " + t.n), S("price", t.price[0], t.prod + "; " + t.price[1] + "; " + t.price[2]), S("cta", t.cta, B)], hook: "Offer ends soon " + t.e, body: Cap(t.prod) + " at " + t.price[0] + t.fo + ".", cta: t.cta + "." }; }],
@@ -293,6 +293,11 @@
     var s = ((raw && raw.steps) || "") + " " + ((raw && raw.menu) || "") + " " + ((raw && raw.prod) || "");
     if (!s.trim()) return I.cta;
     for (var i = 0; i < HOW.length; i++) if (HOW[i][0].test(s)) return HOW[i][1] || I.cta;
+    // Nothing matched, but the owner has still written down how ordering works, and the first of
+    // those steps IS the ask: "Tell us how many" says more than "Shop now" ever will. Used as the
+    // call to action when it is short enough to end a caption on.
+    var first = String((raw && raw.steps) || "").split(";")[0].trim().replace(/[.\s]+$/, "");
+    if (first && first.length <= 42 && /\s/.test(first)) return Cap(first);
     return (raw && raw.steps) ? "Message us to order" : I.cta;
   }
 
@@ -308,28 +313,52 @@
 
   function tagsFor(pl, t) { var n = PL[pl].tags; if (!n) return []; return (t[3] || "").split(/\s+/).filter(Boolean).slice(0, n); }
   var BUL = ["✔", "✨", "👉", "🎯", "💛", "🔥"];
+  // Every bulleted caption opened ✔ ✨ 👉, in that order, because the marks were picked by the line's
+  // own position and nothing else. Six marks and a start point that moves with the piece give a run
+  // of fifteen captions a different set each time instead of one signature repeated.
+  function bullets(lines, vi) {
+    return lines.map(function (l, i) { return BUL[(i + (vi || 0)) % BUL.length] + " " + l; }).join("\n");
+  }
   // Fifteen captions with one skeleton read as a bot, which is what they were: hook, three
   // ticked bullets, the same closing couplet, every single time. These are five different
   // shapes, picked by the piece's own index so a run of them varies, and the closing line is
   // only added where it earns its place rather than on all of them.
   var CLOSERS = ["", "", "💾 Save this one for later.", "📤 Send this to whoever is planning.", ""];
   function shape(n, hook, lines, cta, closer) {
-    var b = lines.map(function (l, i) { return BUL[i % 3] + " " + l; }).join("\n");
+    var b = bullets(lines, n);
+    var cm = BUL[((n || 0) + lines.length) % BUL.length];   // never one of the marks just used above
     var tail = (closer ? "\n" + closer : "");
-    switch (n % 5) {
-      case 0: return hook + "\n\n" + b + "\n\n👉 " + cta + tail;
+    switch (n % 6) {
+      case 0: return hook + "\n\n" + b + "\n\n" + cm + " " + cta + tail;
+      case 5: return hook + "\n\n" + b + "\n\n" + cta + tail;
       case 1: return hook + "\n\n" + lines.join("\n\n") + "\n\n" + cta + tail;
       case 2: return lines[0] + "\n\n" + hook + "\n\n" + lines.slice(1).map(function (l) { return "— " + l; }).join("\n") + "\n\n" + cta + tail;
       case 3: return hook + "\n" + lines[0] + "\n\n" + cta + tail;
-      default: return hook + "\n\n" + lines.join(" ") + "\n\n👉 " + cta + tail;
+      default: return hook + "\n\n" + lines.join(" ") + "\n\n" + cm + " " + cta + tail;
     }
   }
   function cap(pl, x, t, ind, vi, F) {
     vi = vi || 0;
     var I = IND[ind] || IND.general, tags = tagsFor(pl, t), extra = PL[pl].tags ? (I.tags || "").split(/\s+/).filter(Boolean).slice(0, 2) : [], all = tags.concat(extra).join(" ");
+    // A caption read "✨ New: Masala chai gift box with 2 clay kulhads for weddings" and then opened
+    // its body with "Meet our masala chai gift box with 2 clay kulhads for weddings." - the same
+    // sentence twice, two lines apart, which is the clearest possible sign that a template wrote it.
+    // Any body sentence that is mostly made of the hook's own words is dropped before the caption is
+    // shaped; the padding below then fills the gap from what the owner actually typed.
+    var hookWords = {};
+    String(x.hook || "").toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/)
+      .forEach(function (w) { if (w) hookWords[w] = 1; });
+    function echoesHook(line) {
+      var ws = line.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean);
+      if (ws.length < 4) return false;
+      var hit = 0;
+      ws.forEach(function (w) { if (hookWords[w]) hit++; });
+      return hit / ws.length >= 0.75;
+    }
     var lines = String(x.body || "").split(/(?<=[.!?])\s+/)
       .map(function (l) { return l.trim(); })
       .filter(function (l) { return l && l !== "." && /[\p{L}\p{N}]/u.test(l); })   // a blank entry in a list left "— ."
+      .filter(function (l) { return !echoesHook(l); })
       .slice(0, 3), cat = t[1];
     // A caption short of a line used to be padded with a stock sentence: "Small batch, made to
     // last", "Made slowly, and honestly". Those are product claims, and Debut has no idea whether
@@ -344,13 +373,13 @@
     }
     if (lines.length < 3) lines.push(cat === "Sale" || cat === "Promo" ? "Limited time, so do not leave it to the last minute."
       : cat === "Festival" ? "Order early so it reaches you in time." : FILL_END[vi % FILL_END.length]);
-    var bullets = lines.map(function (l, i) { return BUL[i % 3] + " " + l; }).join("\n");
+    var bulleted = bullets(lines, vi);
     if (pl === "LinkedIn") return x.hook + "\n\n" + lines.join("\n\n") + "\n\nWhat has your experience been? I would love to hear it in the comments.\n\n" + x.cta + (all ? "\n\n" + all : "");
     if (pl === "X / Twitter") { var s = x.hook + " " + x.body + " " + x.cta; return s.length > 240 ? s.slice(0, 237) + "..." : s; }
     if (pl === "YouTube") return x.hook + "\n\n" + x.body + "\n\n⏱️ In this video: the quick version.\n👍 Like, 💬 comment and 🔔 subscribe for more.\n\n" + x.cta + (all ? "\n\n" + all : "");
-    if (pl === "WhatsApp") return "Hi! 👋\n\n" + x.hook + "\n\n" + bullets + "\n\nReply *YES* and we will share the details. 🙌";
+    if (pl === "WhatsApp") return "Hi! 👋\n\n" + x.hook + "\n\n" + bulleted + "\n\nReply *YES* and we will share the details. 🙌";
     if (pl === "Email") return "Subject: " + x.hook + "\n\nHi there,\n\n" + x.body + "\n\n" + x.cta + "\n\nWarmly,\nThe team";
-    if (pl === "Facebook") return x.hook + "\n\n" + bullets + "\n\n👉 " + x.cta + (all ? "\n\n" + all : "");
+    if (pl === "Facebook") return x.hook + "\n\n" + bulleted + "\n\n" + BUL[(vi + 3) % BUL.length] + " " + x.cta + (all ? "\n\n" + all : "");
     return shape(vi, x.hook, lines, x.cta, CLOSERS[vi % CLOSERS.length]) + (all ? "\n\n" + all : "");
   }
   function kindFor(pl, k) {
@@ -378,10 +407,12 @@
     });
     return out;
   };
-  TPL.build = function (pl, ti, si, B, dateIso, ind, facts) {
+  // `opts.cta` lets the caller set the ask for one piece. The launch deck needs it: a teaser seven
+  // days out that ends "Tell us how many" is asking for an order for something nobody can buy yet.
+  TPL.build = function (pl, ti, si, B, dateIso, ind, facts, opts) {
     var t = Array.isArray(ti) ? ti : T[ti], s = ST[si], I = IND[ind] || IND.general, w = (t[1] === "Brand") ? t[4] : (ind && ind !== "general" ? I.w : t[4]);
     var F = factsOf(facts);
-    var tt = { n: t[0], c: t[1], e: t[2], t: t[3], w: w, g: t[5], I: I, cta: ctaFor(I, facts), prod: F.prod, proof: F.proof, tips: F.tips, why: F.why, price: F.price, rev: F.rev, revwho: F.revwho, rating: F.rating, feats: F.feats, menu: F.menu, steps: F.steps, nums: F.nums, code: F.code, off: F.off, ask: F.ask, answer: F.answer }; tt[3] = t[3]; tt[0] = t[0];
+    var tt = { n: t[0], c: t[1], e: t[2], t: t[3], w: w, g: t[5], I: I, cta: (opts && opts.cta) || ctaFor(I, facts), prod: F.prod, proof: F.proof, tips: F.tips, why: F.why, price: F.price, rev: F.rev, revwho: F.revwho, rating: F.rating, feats: F.feats, menu: F.menu, steps: F.steps, nums: F.nums, code: F.code, off: F.off, ask: F.ask, answer: F.answer }; tt[3] = t[3]; tt[0] = t[0];
     // " for <topic>" only makes sense when the topic is an occasion. On the launch deck the topic
     // IS the thing being launched, and "our gift box for Kulhad Gift Box" is how a template shows
     // through the writing.

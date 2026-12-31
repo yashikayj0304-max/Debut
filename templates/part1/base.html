@@ -60,11 +60,36 @@ aside{background:linear-gradient(180deg,#fff 0%,{{ brand.pri2 }} 100%)}</style>{
 {% for g, items in NAV.items() %}<details class="ngrp" data-g="{{ g }}"><summary title="{{ NAV_TAG.get(g, '') }}"><span class="gi" aria-hidden="true">{{ {'Strategy':'🧭','Content':'✍️','Campaigns':'📣','Promotions & Events':'🎪','Content Ops':'🛠️','Growth':'📈','Intelligence':'📡'}.get(g, '📁') }}</span><span class="gn">{{ g }}</span><span class="gc">{{ items|length }}</span></summary>{% for label, href in items %}<a href="{{ href }}">{{ label }}</a>{% endfor %}</details>{% endfor %}
 {% if ESSENTIALS %}</div>{% endif %}
 <details class="ngrp side-foot" data-g="Workspace"><summary><span class="gi" aria-hidden="true">⚙️</span><span class="gn">Workspace</span></summary>
-{% if role in ('owner','admin') %}<a href="{{ url_for('billing.billing') }}">💳 Plan: <span class="pill">{{ plan['name'] }}</span></a>{% endif %}
+{% if C.PRELAUNCH %}<a href="{{ url_for('coming_soon') }}">🧭 What's coming</a>
+{% elif role in ('owner','admin') %}<a href="{{ url_for('billing.billing') }}">💳 Plan: <span class="pill">{{ plan['name'] }}</span></a>{% endif %}
 {% if role in ('owner','admin','lead','manager') %}<a href="{{ url_for('ws.integrations') }}">🔌 Integrations</a><a href="{{ url_for('ws.export_zip') }}">⬇ Export data</a>{% endif %}
-{% if is_admin %}<a href="{{ url_for('admin.index') }}">🛠 Admin</a>{% elif admin_needs_2fa %}<a href="{{ url_for('ws.twofa') }}">🔐 Turn on 2FA to unlock Admin</a>{% endif %}
+{% if is_admin %}<a href="{{ url_for('admin.index') }}">🛠 Admin</a>
+{# The count follows you around the app. An email is the obvious way to hear about a request, and
+   it is the one that fails silently when SMTP is not set up - so the promise on the request form
+   should not depend on it. This is on every page you open, whatever you came in to do. #}
+{% if deck_waiting %}<a href="{{ url_for('admin.deck_queue') }}" class="ql-warn">🚀 {{ deck_waiting }} launch plan{{ '' if deck_waiting == 1 else 's' }} waiting</a>{% endif %}
+{% elif admin_needs_2fa %}<a href="{{ url_for('ws.twofa') }}">🔐 Turn on 2FA to unlock Admin</a>{% endif %}
 </details></aside>
 <main>{% if user and user["email"].endswith("@demo.debut.invalid") %}<div class="demobar"><b>Demo: {{ ws["name"]|replace(" (demo)","") }}.</b> <span class="db-t">Look around; it is read-only.</span> <a class="btn sm" href="{{ url_for('auth.signup') }}">Make your own, free</a> <a href="{{ url_for('auth.logout') }}" onclick="event.preventDefault();var f=document.createElement('form');f.method='post';f.action=this.href;var i=document.createElement('input');i.type='hidden';i.name='csrf_token';i.value=window.CSRF;f.appendChild(i);document.body.appendChild(f);f.submit();">Leave demo</a></div>{% endif %}
+{% if C.PRELAUNCH and user and not hide_chrome %}
+{# The prelaunch edition's whole job is collecting what people need, so the ask is on every page
+   rather than buried in a profile menu. One line, dismissible for the session, and it says
+   plainly that the app is free and unfinished — people are far more forgiving of a rough edge
+   they were warned about than of one they discovered. #}
+<div class="banner pl-bar" id="plBar">
+  <b>Early access.</b> Everything is free and nothing is finished.
+  <a href="{{ url_for('coming_soon') }}">See what's coming →</a>
+  <form method="post" action="{{ url_for('wish') }}" class="pl-wish">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="page" value="{{ request.path }}">
+    <input type="hidden" name="next" value="{{ request.path }}">
+    <input name="wish" maxlength="600" placeholder="What do you wish this did?" aria-label="What do you wish this did?">
+    <button class="btn sm">Send</button>
+  </form>
+  <button type="button" class="pl-x" aria-label="Hide this for now" onclick="try{sessionStorage.setItem('plbar','off')}catch(e){};this.closest('.pl-bar').hidden=true">×</button>
+</div>
+<script>try{if(sessionStorage.getItem('plbar')==='off'){document.getElementById('plBar').hidden=true}}catch(e){}</script>
+{% endif %}
 {% if support %}<div class="banner bad">🛠 <b>Support view</b> of {{ ws['name'] }}: read-only. <form method="post" action="{{ url_for('admin.exit_support') }}" style="display:inline"><button class="btn ghost sm">Exit support view</button></form></div>{% endif %}
 {% if lapsed %}<div class="banner">Your {{ 'trial' if ws['plan'] == 'trial' else 'subscription' }} has ended, so you're on the <b>Free</b> plan now. Your data is safe; some features are locked and limits apply. {% if role in ('owner','admin') %}<a href="{{ url_for('billing.billing') }}">Choose a plan →</a>{% endif %}</div>
 {% elif trial_left is not none and trial_left <= 7 %}<div class="banner">Free trial of all features: <b>{{ trial_left }} day(s) left</b>. After that you keep the Free plan. {% if role in ('owner','admin') %}<a href="{{ url_for('billing.billing') }}">See plans →</a>{% endif %}</div>{% endif %}

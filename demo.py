@@ -277,18 +277,30 @@ def industry_variant(key):
     if not d or key == "general":
         return None
     label = d["label"].split(" (")[0].split(" / ")[0]
-    return dict(slug=f"{key}-demo", name=f"Sample {label} (demo)", industry=key, label=f"Sample {label}", blurb=d.get("blurb", ""))
+    import demo_brands as DB
+    brand, blurb = DB.brand(key) or (f"Sample {label}", d.get("blurb", ""))
+    return dict(slug=f"{key}-demo", name=f"{brand} (demo)", industry=key, label=brand,
+                blurb=blurb or d.get("blurb", ""))
 
 
 def _seed_industry(wid, viewer, key):
     import industries as IND
     t = S.today()
     d = lambda n: (t + dt.timedelta(days=n)).isoformat()
-    ideas = (IND.INDUSTRIES[key].get("ideas") or [])[:9]
+    import demo_brands as DB
     sts = ["Published", "Published", "Scheduled", "In review", "Planned", "Planned", "Planned", "Draft", "Planned"]
-    for i, idea in enumerate(ideas):
-        _kind, title, ch, fmt = (list(idea) + ["", "", "Instagram", "Post"])[:4] if len(idea) < 4 else idea[:4]
-        ins("content_items", dict(workspace_id=wid, title=str(title)[:120], channel=ch, format=fmt, status=sts[i], publish_date=d(i * 2 - 4), owner="You", copy="Hook first, then the story.", cta="Learn more"))
+    # The demo's own posts, which belong to this one invented business, before the industry's general
+    # idea list. Every generated demo used to carry the same nine generic titles and the identical
+    # caption "Hook first, then the story." on all of them, which is what made them read as filler.
+    rows = [(ti, ch, fmt, cap) for ti, ch, fmt, cap in DB.posts(key)]
+    for idea in (IND.INDUSTRIES[key].get("ideas") or []):
+        if len(rows) >= 9:
+            break
+        _k, title, ch, fmt = (list(idea) + ["", "", "Instagram", "Post"])[:4] if len(idea) < 4 else idea[:4]
+        rows.append((title, ch, fmt, "Hook first, then the story."))
+    for i, (title, ch, fmt, copy) in enumerate(rows[:9]):
+        ins("content_items", dict(workspace_id=wid, title=str(title)[:120], channel=ch, format=fmt, status=sts[i],
+                                  publish_date=d(i * 2 - 4), owner="You", copy=copy, cta="Learn more"))
     for i, (title, off, pr, st) in enumerate([("Approve this week's posts", 0, "High", "To do"), ("Brief the designer", 1, "Medium", "In progress"), ("Check last week's numbers", 2, "Medium", "To do"), ("Reply to comments", -1, "Low", "Done")]):
         ins("tasks", dict(workspace_id=wid, title=title, assignee="You", due_date=d(off), priority=pr, status=st))
     _kpi_series(wid, [("Reach", 20000, 1100, 36000), ("Leads", 40, 4, 90), ("Engagement %", 3.1, .15, 5)], t)

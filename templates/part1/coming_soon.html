@@ -1,0 +1,35 @@
+{% extends "base.html" %}{% block title %}What's coming{% endblock %}{% block body %}
+<div class="head"><h1>🧭 What's coming</h1></div>
+<p class="muted ld-lead">This is an early version, and we would rather tell you what is not here than let you find out. Everything below is honest: what it would do, and why it is not switched on yet. <b>Tap the ones you want.</b> That is how we decide what gets built first — what people reach for is better evidence than what anyone says in a survey.</p>
+
+<div class="tpl-list">
+{% for i in items %}
+<div class="card tpl-card{{ ' cs-mine' if i.key in mine }}">
+  <b>{{ i.icon }} {{ i.label }}</b>
+  <p class="muted" style="margin:6px 0 4px">{{ i.what }}</p>
+  <p class="muted" style="margin:0 0 10px;font-size:13px"><b>Why not yet:</b> {{ i.why }}</p>
+  <form method="post" action="{{ url_for('coming_soon_want', key=i.key) }}" class="st-row">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if i.key in mine %}
+      <button class="btn">✓ On your list</button>
+      <span class="muted" style="font-size:13px">Tap to take it off</span>
+    {% else %}
+      <button class="btn ghost">I want this</button>
+    {% endif %}
+  </form>
+</div>
+{% endfor %}
+</div>
+
+<section class="card" style="margin-top:18px">
+  <b>Something else?</b>
+  <p class="muted" style="margin:6px 0 10px;max-width:66ch">If the thing you need is not on this list, that is the most useful message you could send us. One line is enough.</p>
+  <form method="post" action="{{ url_for('wish') }}" class="st-row">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="page" value="/coming-soon">
+    <input type="hidden" name="next" value="{{ url_for('coming_soon') }}">
+    <input name="wish" maxlength="600" placeholder="I wish Debut could…" style="flex:1 1 280px">
+    <button class="btn">Send</button>
+  </form>
+</section>
+{% endblock %}

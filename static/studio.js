@@ -153,6 +153,18 @@
   /* ---------- extra layouts (all editable: headline + supporting line; use ";" to separate parts) ---------- */
   function clamp01(v) { return Math.max(0, Math.min(1, v)); }
   function partsOf(s) { return String(s.items && s.items.length ? s.items.join(";") : s.sub || "").split(/[;|\n]/).map(function (x) { return x.trim(); }).filter(Boolean); }
+
+  // "2,000 happy customers" -> ["2,000", "happy customers"]: a big number and its label, split
+  // on the first space. A leading [...] placeholder stays whole - "[a real number]" used to be
+  // cut into a giant "[a" with "real number]" beside it, which read as a broken template rather
+  // than an unfilled one. Exported on window.__studio so a browser check can assert it without
+  // trying to read text back out of a canvas.
+  function numParts(r) {
+    var ph = String(r).match(/^\s*(\[[^\]]*\])\s*(.*)$/);
+    if (ph) return [ph[1], ph[2]];
+    var a = String(r).trim().split(/\s+/);
+    return [a[0] || "", a.slice(1).join(" ")];
+  }
   function countTo(txt, p, live) { if (!live) return txt; var m = String(txt).match(/^(\D*)(\d[\d,]*)(.*)$/); if (!m) return txt; var v = parseInt(m[2].replace(/,/g, ""), 10), e = 1 - Math.pow(1 - clamp01(p * 1.3), 3), n = Math.round(v * e); return m[1] + (m[2].indexOf(",") > -1 ? n.toLocaleString("en-IN") : n) + m[3]; }
   function grad2(ctx, x, y, w, h, a, b) { var g = ctx.createLinearGradient(x, y, x + w, y + h); g.addColorStop(0, a); g.addColorStop(1, b); return g; }
   var NEWL = {
@@ -213,7 +225,12 @@
         var fgc = i % 2 ? P.fg : P.on;
         var qt2 = fit(ctx, "\u201c" + parts[0].trim() + "\u201d", mw - w * .09, bh * .56, Math.round(w * .046), 20, 700, TEXT, LHT);
         ctx.font = "700 " + qt2.f + "px " + TEXT;
-        var qy = drawText(ctx, qt2.lines, m + w * .045, yy + w * .035, qt2.f, fgc, null, LHT);
+        // Centred in the card rather than pinned to its top. With one quote the card fills the
+        // whole zone, and a short quote left a slab of empty colour below it that read as a
+        // rendering fault. With three, the maths lands back at roughly the old position.
+        var blockH = qt2.lines.length * qt2.f * LHT + (parts[1] ? w * .012 + w * .03 * 1.3 : 0);
+        var top = yy + Math.max(w * .035, (bh - blockH) / 2);
+        var qy = drawText(ctx, qt2.lines, m + w * .045, top, qt2.f, fgc, null, LHT);
         if (parts[1]) { ctx.font = "400 " + Math.round(w * .03) + "px " + TEXT; ctx.fillStyle = fgc + "bb";
           ctx.fillText("\u2014 " + parts[1].trim(), m + w * .045, qy + w * .012); }
       });
@@ -402,9 +419,25 @@
     stat3: function (c) {
       var ctx = c.ctx, s = c.s, P = c.P, w = c.w, h = c.h, m = c.m, mw = c.mw, rows = partsOf(s).slice(0, 3), t = fit(ctx, s.headline || "In numbers", mw, h * .14, Math.round(w * .085), 36, 800);
       setFit(ctx, t, 800); var y = drawText(ctx, t.lines, m, c.zoneTop - h * .02, t.f, P.fg, c.rev) + w * .045, gap = w * .022, bh = (c.foot - y - gap * (rows.length - 1)) / Math.max(rows.length, 1);
-      rows.forEach(function (r, i) { var sp = r.split(/\s+/), val = countTo(sp[0], c.p, c.live), lab = sp.slice(1).join(" "), yy = y + i * (bh + gap); ctx.fillStyle = i % 2 ? P.fg + "1c" : P.accent; roundRect(ctx, m, yy, mw, bh, 34); ctx.fill();
-        ctx.fillStyle = i % 2 ? P.accent : P.on; ctx.font = "800 " + Math.round(bh * .56) + "px " + FONT; ctx.textBaseline = "middle"; ctx.fillText(val, m + 36, yy + bh / 2 + 3); var vw = ctx.measureText(val).width;
-        ctx.fillStyle = i % 2 ? P.fg : P.on; ctx.font = "500 " + Math.round(w * .038) + "px " + TEXT; ctx.fillText(lab.slice(0, 22), m + 36 + vw + 28, yy + bh / 2 + 3); ctx.textBaseline = "top"; });
+      rows.forEach(function (r, i) {
+        // "2,000 happy customers" splits into a big number and a label on the first space. A
+        // placeholder must not: "[a real number]" was being cut into a giant "[a" with "real
+        // number]" beside it, which looked like the template was broken rather than unfilled.
+        // A leading [...] group is one token, whatever spaces are inside it.
+        var sp = numParts(r);
+        var val = countTo(sp[0], c.p, c.live), lab = (sp[1] || "").slice(0, 22), yy = y + i * (bh + gap);
+        ctx.fillStyle = i % 2 ? P.fg + "1c" : P.accent; roundRect(ctx, m, yy, mw, bh, 34); ctx.fill();
+        // The label's width is fixed, so measure it first and give the number whatever is left.
+        // Without this a long placeholder ran straight off the right edge of the card.
+        ctx.font = "500 " + Math.round(w * .038) + "px " + TEXT;
+        var lw = lab ? ctx.measureText(lab).width + 28 : 0;
+        var room = mw - 72 - lw, vf = Math.round(bh * .56);
+        for (; vf > 18; vf -= 2) { ctx.font = "800 " + vf + "px " + FONT; if (ctx.measureText(val).width <= room) break; }
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = i % 2 ? P.accent : P.on; ctx.font = "800 " + vf + "px " + FONT;
+        ctx.fillText(val, m + 36, yy + bh / 2 + 3); var vw = ctx.measureText(val).width;
+        if (lab) { ctx.fillStyle = i % 2 ? P.fg : P.on; ctx.font = "500 " + Math.round(w * .038) + "px " + TEXT; ctx.fillText(lab, m + 36 + vw + 28, yy + bh / 2 + 3); }
+        ctx.textBaseline = "top"; });
     },
     event: function (c) {
       var ctx = c.ctx, s = c.s, P = c.P, w = c.w, h = c.h, m = c.m, mw = c.mw, foot = c.foot, pa = partsOf(s);
@@ -1067,5 +1100,5 @@
   window.addEventListener("beforeunload", function () { play.on = false; });
   // A way to draw one slide into any canvas without going through the page. The design checks use it
   // to lay every template out side by side, which is the only way to see that they all look alike.
-  window.__studio = { render: render, sizes: SIZES, state: S, redraw: redraw, frameAt: frameAt, total: total };
+  window.__studio = { render: render, sizes: SIZES, state: S, redraw: redraw, frameAt: frameAt, total: total, numParts: numParts };
 })();

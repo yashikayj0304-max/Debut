@@ -1,4 +1,5 @@
 """Thin DB layer over SQLAlchemy Core. Same SQL runs on SQLite (dev) and PostgreSQL (production)."""
+import datetime as dt
 from flask import g
 from sqlalchemy import create_engine, inspect
 
@@ -51,7 +52,41 @@ def ex(sql, args=()):
     return n
 
 
+_CREATED_AT_TABLES = None
+
+
+def _created_at_tables():
+    """Tables that have a created_at column, asked once per process."""
+    global _CREATED_AT_TABLES
+    if _CREATED_AT_TABLES is None:
+        if IS_PG:
+            _CREATED_AT_TABLES = {r["table_name"] for r in q(
+                "SELECT table_name FROM information_schema.columns "
+                "WHERE table_schema='public' AND column_name='created_at'")}
+        else:
+            names = [r["name"] for r in q("SELECT name FROM sqlite_master WHERE type='table'")]
+            _CREATED_AT_TABLES = {n for n in names
+                                  if any(c["name"] == "created_at" for c in q(f"PRAGMA table_info({n})"))}
+    return _CREATED_AT_TABLES
+
+
+def _now_utc():
+    """The application's own clock, as UTC, matching what CURRENT_TIMESTAMP used to write.
+
+    Thirty-one tables defaulted created_at to the database's CURRENT_TIMESTAMP, which is a second
+    clock the application cannot see or move. Every "in the last 7 days" query therefore compared a
+    date the app controls against a date it does not, and running the suite at a shifted clock -
+    the only way to catch a hardcoded date before it rots - produced six failures that were not
+    bugs. One clock, set here, makes the whole app's sense of time testable. The column default is
+    left in place as a backstop for any insert that does not come through here.
+    """
+    import services as S                       # late: services imports db
+    return S.now_ist().astimezone(dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+
 def ins(table, data):
+    if "created_at" not in data and table in _created_at_tables():
+        data = dict(data, created_at=_now_utc())
     cols = list(data)
     sql = f"INSERT INTO {table} ({','.join(qi(c) for c in cols)}) VALUES ({','.join(['?'] * len(cols))}) RETURNING id"
     c = conn()
@@ -80,6 +115,25 @@ EXTRA_COLUMNS = {
     # a manual within-column order for every kanban-enabled module, so cards can be dragged into a custom
     # order inside one column (not just dragged between columns) - see kanban() / m_reorder() in views.py
     **{k: [("sort_order", "INTEGER DEFAULT 0")] for k in MANUAL_ORDER},
+    # AFTER the spread above, deliberately. gtm_plans is in MANUAL_ORDER, so that comprehension
+    # defines the key too, and a dict literal keeps the last definition of a repeated key and
+    # silently drops the earlier one. Written above the spread, these two columns looked applied,
+    # printed no warning, and were simply not there. sort_order is repeated here because this entry
+    # replaces the comprehension's, rather than adding to it.
+    "gtm_plans": [("sort_order", "INTEGER DEFAULT 0"),
+                  # a share token of the kind boards use: random, and withdrawn on its own by
+                  # clearing the column. The plan's posts are not copied in here - they are read
+                  # back from the calendar by campaign name, so the two cannot disagree.
+                  ("share_token", "TEXT DEFAULT ''")],
+    # "deck" or one of the AI Studio task keys (gtm_plan, competitor, report, event_plan,
+    # problem_assessment). Added here as well as in the CREATE TABLE so a database that already
+    # has the table picks the column up on the next boot.
+    # kind: "deck" or an AI Studio task key. The rest is the per-plan charge: what it cost, whether
+    # it has been paid, and the Razorpay payment link it was paid through. A request that has not
+    # been paid for is deliberately NOT in the work queue - see admin.deck_queue.
+    "deck_requests": [("kind", "TEXT DEFAULT 'deck'"), ("amount", "INTEGER DEFAULT 0"),
+                      ("paid", "INTEGER DEFAULT 0"), ("pay_link", "TEXT DEFAULT ''"),
+                      ("pay_ref", "TEXT DEFAULT ''"), ("paid_at", "TEXT DEFAULT ''")],
 }
 EXTRA_COLUMNS["chat_messages"] = [("channel_id", "INTEGER DEFAULT 0"), ("reply_to", "INTEGER DEFAULT 0"), ("ref", "TEXT DEFAULT ''"), ("file", "TEXT DEFAULT ''"), ("file_name", "TEXT DEFAULT ''"), ("pinned", "INTEGER DEFAULT 0")]
 EXTRA_COLUMNS["workspaces"] = EXTRA_COLUMNS["workspaces"] + [("review_url", "TEXT DEFAULT ''"), ("lang", "TEXT DEFAULT 'en'")]
@@ -96,6 +150,16 @@ def init_schema(modules):
         f"CREATE TABLE IF NOT EXISTS workspaces (id {pk}, name TEXT NOT NULL, slug TEXT UNIQUE NOT NULL, plan TEXT DEFAULT 'trial', plan_status TEXT DEFAULT 'trialing', trial_ends TEXT DEFAULT '', period_end TEXT DEFAULT '', rzp_subscription_id TEXT DEFAULT '', pending_plan TEXT DEFAULT '', cancel_at_period_end INTEGER DEFAULT 0, owner_id INTEGER, industry TEXT DEFAULT 'general', ics_key TEXT DEFAULT '', hook_key TEXT DEFAULT '', brand_color TEXT DEFAULT '', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
         f"CREATE TABLE IF NOT EXISTS memberships (id {pk}, workspace_id INTEGER NOT NULL, user_id INTEGER NOT NULL, role TEXT NOT NULL, client_name TEXT DEFAULT '', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, UNIQUE(workspace_id, user_id))",
         f"CREATE TABLE IF NOT EXISTS invites (id {pk}, workspace_id INTEGER NOT NULL, email TEXT NOT NULL, role TEXT NOT NULL, token_hash TEXT NOT NULL, client_name TEXT DEFAULT '', accepted INTEGER DEFAULT 0, expires TEXT DEFAULT '', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
+        # Failed sign-in, sign-up and reset attempts per address. In the database rather than in
+        # the limiter's memory so that three gunicorn workers share one count and a deploy does
+        # not wipe it. See authguard.py.
+        # One row per workspace per day that the calendar was auto-topped-up. It exists only for
+        # its primary key: it is what makes "exactly one of six tabs wins" true. See the note in
+        # views.py where the claim is taken.
+        "CREATE TABLE IF NOT EXISTS topup_claims (workspace_id INTEGER NOT NULL, bucket VARCHAR(10) NOT NULL, "
+        "created_at TIMESTAMP, PRIMARY KEY (workspace_id, bucket))",
+        f"CREATE TABLE IF NOT EXISTS auth_attempts (id {pk}, action TEXT NOT NULL, ip TEXT NOT NULL, ts INTEGER NOT NULL)",
+        "CREATE INDEX IF NOT EXISTS ix_auth_attempts ON auth_attempts (action, ip, ts)",
         f"CREATE TABLE IF NOT EXISTS ai_usage (id {pk}, workspace_id INTEGER NOT NULL, user_id INTEGER, task TEXT, credits INTEGER DEFAULT 1, month TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
         f"CREATE TABLE IF NOT EXISTS kudos (id {pk}, workspace_id INTEGER NOT NULL, from_user INTEGER NOT NULL, to_user INTEGER NOT NULL, emoji TEXT DEFAULT '', note TEXT DEFAULT '', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
         f"CREATE TABLE IF NOT EXISTS reminders (id {pk}, workspace_id INTEGER NOT NULL, user_id INTEGER NOT NULL, text TEXT NOT NULL, remind_at TEXT NOT NULL, link TEXT DEFAULT '', done INTEGER DEFAULT 0, fired INTEGER DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
@@ -120,6 +184,17 @@ def init_schema(modules):
         f"CREATE TABLE IF NOT EXISTS api_keys (id {pk}, workspace_id INTEGER NOT NULL, user_id INTEGER, name TEXT DEFAULT '', prefix TEXT DEFAULT '', key_hash TEXT UNIQUE NOT NULL, scope TEXT DEFAULT 'read', last_used TEXT DEFAULT '', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
         f"CREATE TABLE IF NOT EXISTS survey_responses (id {pk}, data TEXT NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
         f"CREATE TABLE IF NOT EXISTS feedback (id {pk}, workspace_id INTEGER, user_id INTEGER, kind TEXT DEFAULT 'idea', page TEXT DEFAULT '', message TEXT NOT NULL, resolved INTEGER DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
+        # "Build my launch plan for me" requests, when LAUNCH_DECK_MODE=service. One row per
+        # request; status runs new -> working -> done. plan_id points at the gtm_plans row once
+        # the plan has been built in the customer's workspace, so the queue can link straight to
+        # the thing that was delivered rather than claiming it was.
+        f"CREATE TABLE IF NOT EXISTS deck_requests (id {pk}, workspace_id INTEGER NOT NULL, user_id INTEGER, "
+        f"name TEXT NOT NULL, one_line TEXT DEFAULT '', launch_date TEXT DEFAULT '', channel TEXT DEFAULT '', "
+        f"notes TEXT DEFAULT '', contact TEXT DEFAULT '', status TEXT DEFAULT 'new', plan_id INTEGER DEFAULT 0, "
+        f"kind TEXT DEFAULT 'deck', amount INTEGER DEFAULT 0, paid INTEGER DEFAULT 0, "
+        f"pay_link TEXT DEFAULT '', pay_ref TEXT DEFAULT '', paid_at TEXT DEFAULT '', "
+        f"created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, done_at TEXT DEFAULT '')",
+        "CREATE INDEX IF NOT EXISTS ix_deck_requests ON deck_requests (workspace_id, status)",
         f"CREATE TABLE IF NOT EXISTS idea_requests (id {pk}, workspace_id INTEGER NOT NULL, user_id INTEGER, title TEXT NOT NULL, channel TEXT DEFAULT '', format TEXT DEFAULT '', proposed_date TEXT DEFAULT '', note TEXT DEFAULT '', status TEXT DEFAULT 'pending', decided_by INTEGER, reason TEXT DEFAULT '', content_id INTEGER, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
         f"CREATE TABLE IF NOT EXISTS chat_messages (id {pk}, workspace_id INTEGER NOT NULL, from_id INTEGER NOT NULL, to_id INTEGER NOT NULL, body TEXT DEFAULT '', image TEXT DEFAULT '', send_at TEXT DEFAULT '', notified INTEGER DEFAULT 1, is_read INTEGER DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
         f"CREATE TABLE IF NOT EXISTS channels (id {pk}, workspace_id INTEGER NOT NULL, name TEXT NOT NULL, topic TEXT DEFAULT '', private INTEGER DEFAULT 0, created_by INTEGER, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",

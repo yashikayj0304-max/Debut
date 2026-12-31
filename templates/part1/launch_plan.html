@@ -1,0 +1,85 @@
+{% extends "base.html" %}{% block title %}{{ plan['name'] }} — {{ C.APP_NAME }}{% endblock %}{% block body %}
+{#
+  One launch plan, as a page you can print or send to somebody.
+
+  The deck used to exist only as fifteen rows scattered across the calendar, Tasks, the checklist
+  and Key Dates. That is fine for working through it and no use at all for showing it to the person
+  who has to shoot the photographs, or to a partner deciding whether to spend the money. This is the
+  same plan as one document.
+
+  It is rendered in three situations and the only differences are the chrome: signed in (with the
+  share and print buttons), the print view, and the public link, where there is no account and
+  nothing to click.
+#}
+<div class="prt">
+{% if not public %}
+<div class="prt-head noprint">
+  {% if printing %}
+  <a class="btn ghost sm" href="{{ url_for('studio.plan_view', pid=plan['id']) }}">← Back to the plan</a>
+  <button class="btn" onclick="window.print()">🖨️ Print or save as PDF</button>
+  {% else %}
+  <a class="btn ghost sm" href="{{ url_for('m_list', key='gtm_plans') }}">← All launch plans</a>
+  <a class="btn" href="{{ url_for('studio.plan_print', pid=plan['id']) }}">🖨️ Print or save as PDF</a>
+  {% if share_url %}
+    <button class="btn ghost sm" type="button" onclick="navigator.clipboard&amp;&amp;navigator.clipboard.writeText('{{ share_url }}');this.textContent='Link copied'">🔗 Copy share link</button>
+    <form method="post" action="{{ url_for('studio.plan_share', pid=plan['id']) }}" style="display:inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn ghost sm" name="off" value="1">Stop sharing</button>
+    </form>
+  {% else %}
+    <form method="post" action="{{ url_for('studio.plan_share', pid=plan['id']) }}" style="display:inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn ghost sm">🔗 Get a share link</button>
+    </form>
+  {% endif %}
+  {% if wa_url %}<a class="btn ghost sm" href="{{ wa_url }}" target="_blank" rel="noopener">💬 Send on WhatsApp</a>{% endif %}
+  {% endif %}
+</div>
+{% if share_url %}<p class="muted noprint">Anyone with this link can read the plan. No sign-in, and they cannot change anything.<br><code>{{ share_url }}</code></p>{% endif %}
+{% endif %}
+
+<h1>{{ plan['name'] }}</h1>
+<p class="muted">{{ ws['name'] }}{% if plan['product'] %} · {{ plan['product'] }}{% endif %}{% if plan['launch_date'] %} · launches {{ plan['launch_date'] }}{% endif %}</p>
+
+{% if items %}
+<h2>The posts</h2>
+<table class="prt-tbl"><tbody>
+{% for it in items %}
+<tr><th>{{ it.get('date', '') }}</th>
+<td>
+  <div class="prt-row"><span class="prt-box">☐</span> <b>{{ it.get('title', '') }}</b>
+    <span class="muted">· {{ it.get('channel', '') }} · {{ it.get('format', it.get('kind', '')) }}</span>
+    {% if it.get('fest') %}<span class="tag tag-fest">✨ {{ it['fest'] }}</span>{% endif %}
+  </div>
+  {% if it.get('caption') %}<div class="prt-cap">{{ it['caption'] }}</div>{% endif %}
+  {% if it.get('hashtags') %}<div class="muted prt-tags">{{ it['hashtags'] }}</div>{% endif %}
+</td></tr>
+{% endfor %}
+</tbody></table>
+{% endif %}
+
+{% if steps %}
+<h2>Before and after</h2>
+<table class="prt-tbl"><tbody>
+{% for s in steps %}
+<tr><th>{{ s['due_date'] or '' }}</th><td><div class="prt-row"><span class="prt-box">☐</span> <b>{{ s['item'] }}</b> <span class="muted">· {{ s['phase'] }}</span></div></td></tr>
+{% endfor %}
+</tbody></table>
+{% endif %}
+
+{% if jobs %}
+<h2>What has to be made</h2>
+<table class="prt-tbl"><tbody>
+{% for t in jobs %}
+<tr><th>{{ t['due_date'] or '' }}</th><td><div class="prt-row"><span class="prt-box">☐</span> {{ t['title'] }}{% if t['assignee'] %} <span class="muted">· {{ t['assignee'] }}</span>{% endif %}</div></td></tr>
+{% endfor %}
+</tbody></table>
+{% endif %}
+
+{% if not items and not steps and not jobs %}
+<p class="muted">This plan has nothing in it yet.</p>
+{% endif %}
+
+<p class="muted prt-foot">Made with {{ C.APP_NAME }}{% if plan['launch_date'] %} · plan dated {{ plan['launch_date'] }}{% endif %}</p>
+</div>
+{% endblock %}

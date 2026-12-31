@@ -36,7 +36,11 @@ APP_ENV = env("APP_ENV", "development")
 PROD = APP_ENV == "production"
 
 APP_NAME = env("APP_NAME", "Debut")
-COMPANY_NAME = env("COMPANY_NAME", "Your Company Pvt Ltd")
+# The default used to be "Your Company Pvt Ltd", which is a placeholder, and it was printed in the
+# footer of every public page, on the Contact page and in the Privacy policy. A visitor reads that as
+# an unfinished site. Falling back to the product name is at least a real name; setupcheck nags for
+# the registered one, which Razorpay needs on the invoice anyway.
+COMPANY_NAME = env("COMPANY_NAME", APP_NAME)
 SUPPORT_EMAIL = env("SUPPORT_EMAIL", "support@example.com")
 SUPPORT_PHONE = env("SUPPORT_PHONE")                       # shown on the Contact page (payment gateways ask for a contact number)
 SUPPORT_HOURS = env("SUPPORT_HOURS", "Monday to Friday, 10:00 to 18:00 IST")
@@ -129,6 +133,55 @@ GTM_MODEL = env("GTM_MODEL", "claude-haiku-5-5")
 # To turn the mood board builder back on, set AI_FEATURES=launch_deck,board - nothing else changes.
 AI_FEATURES = {s.strip() for s in (env("AI_FEATURES") or "launch_deck,tasks").split(",") if s.strip()}
 
+# How the Launch Deck is offered. One environment variable, so switching back is a restart rather
+# than a release:
+#   auto     - the customer types a brief and the deck is built on the spot. The original.
+#   service  - the customer picks a ready-made template or asks us to build the deck for them.
+#              The request lands in the admin console's queue; nothing calls the API on their
+#              behalf. The deck builder itself is unchanged and still there for the person
+#              fulfilling the request, who runs it inside the customer's own workspace.
+#
+# service mode covers the AI Studio's five on-demand generators too (launch plan, competitor
+# analysis, performance report, event plan, problem assessment). They are the only other places a
+# customer could spend money, so leaving them on the live API would have meant the app still
+# billed per click while the headline feature did not. In service mode they ask for the same
+# thing in the same queue. With no ANTHROPIC_API_KEY set, nothing in the app calls the API at all.
+LAUNCH_DECK_MODE = (env("LAUNCH_DECK_MODE", "auto") or "auto").strip().lower()
+if LAUNCH_DECK_MODE not in ("auto", "service"):
+    LAUNCH_DECK_MODE = "auto"
+DECK_SERVICE = LAUNCH_DECK_MODE == "service"
+
+# The turnaround promised on the request form, in one place and nowhere else, because it is a
+# promise a person has to keep and the honest answer changes with how many requests are waiting.
+# Shortening or lengthening it is an environment variable, not a code change: DECK_SLA="by this
+# time tomorrow". Keep it a phrase that finishes "Your plan will be with you ___".
+DECK_SLA = env("DECK_SLA", "within 60 minutes")
+
+# What one launch plan costs, on top of the subscription, in whole rupees. 0 turns the charge off
+# and requests go straight into the queue. The money only actually moves when BILLING_MODE is
+# "razorpay" AND the Razorpay keys below are set: until then the request is recorded as unpaid and
+# the page says so, so nothing is ever charged by accident on a server that is not set up for it.
+DECK_PRICE = max(0, int(env("DECK_PRICE", "50") or 0))
+
+# ---- which edition of the app this is -------------------------------------------------------
+# One codebase, two things to hand people:
+#
+#   prelaunch - everything unlocked, nothing charged, nothing to buy. For putting in front of real
+#               businesses to find out what they actually need. What is not ready yet is shown as
+#               "coming soon" with a button that records who wanted it, because what people reach
+#               for unprompted is better evidence than what they say in a survey.
+#   launch    - the real thing: plans, limits, the launch-plan charge. The default, so nothing
+#               changes for an existing deployment that does not set this.
+#
+# Switching is one environment variable and a restart. No data is converted either way: a
+# workspace keeps its plan row throughout, it is simply not enforced in the prelaunch edition.
+APP_EDITION = (env("APP_EDITION", "launch") or "launch").strip().lower()
+if APP_EDITION not in ("prelaunch", "launch"):
+    APP_EDITION = "launch"
+PRELAUNCH = APP_EDITION == "prelaunch"
+if PRELAUNCH:
+    DECK_PRICE = 0            # nothing is charged in the prelaunch edition, whatever is set
+
 # Of the AI Studio's tasks, these are NOT generated per customer. Each one gives the same answer to
 # everybody in an industry — the market, the trends, the news, a festival calendar, who the buyer
 # is, which numbers to watch — so paying for it once per customer is paying fifty times for one
@@ -204,9 +257,45 @@ PLANS = OrderedDict([
 ])
 PAID_PLANS = [k for k in PLANS if k not in ("free", "trial")]
 
+# What the prelaunch edition asks instead of charging. Bands rather than a free-text box: a
+# number someone types is a wish, a band they pick from is a choice, and the two bottom options
+# are real answers worth hearing rather than ways of being polite.
+PRICE_BANDS = [
+    "I would not pay for this",
+    "Up to ₹199 a month",
+    "₹200–499 a month",
+    "₹500–999 a month",
+    "More than ₹1,000 a month",
+    "I would rather pay per launch plan than monthly",
+]
+
+# The plan everyone is on in the prelaunch edition. Every feature, limits high enough that nobody
+# testing the app will meet one, and a name that says what it is rather than pretending to be a
+# tier they might later be billed for.
+#
+# Deliberately NOT a member of PLANS. PAID_PLANS is "everything in PLANS that is not free or
+# trial", and the pricing page renders a card per plan, so putting it in there would have made
+# Early access a purchasable tier with a Subscribe button on it.
+PRELAUNCH_PLAN = dict(name="Early access", price=0, seats=10, clients=10, watch=50,
+                      # Generous, not zero. Whether AI runs at all is already decided by
+                      # ANTHROPIC_API_KEY and AI_FEATURES, so a credit limit of 0 here was a
+                      # second gate on the same door: with no key it changed nothing, and with a
+                      # key it would have refused every request while the page said the feature
+                      # was available. It also silently turned off every test of the invention
+                      # guard, which is the part of the AI worth testing most.
+                      ai_credits=1000, records=20000, boards=200, features=ALL_FEATURES,
+                      blurb="Free while we are building this", rzp_env="")
+
 
 # ---- pricing cards: each plan shows what it ADDS over the one below, so the next step up is easy to see
-FEATURE_LABELS = [("ai", "AI Studio drafts"), ("launch_deck", "Complete Launch Deck: 15 dated posts, carousels, reels and stories with captions"), ("influencers", "Influencer discovery & outreach"), ("analytics", "KPI tracking & analytics"), ("import", "CSV import"),
+FEATURE_LABELS = [("ai", "AI Studio drafts"),
+                  # In service mode a person builds the plan, so the pricing card has to promise
+                  # that and not a button. Selling "build it yourself" while the page asks them to
+                  # wait is the quickest way to a refund.
+                  ("launch_deck", f"Your launch plan built for you, {DECK_SLA}: 15 dated posts, carousels, reels and stories with captions"
+                   if DECK_SERVICE else
+                   "Complete Launch Deck: 15 dated posts, carousels, reels and stories with captions"),
+                  ("influencers", "Influencer discovery & outreach"), ("analytics", "KPI tracking & analytics"), ("import", "CSV import"),
                   ("group", "Team hub, Lead role & approvals"), ("content_ops", "Content Ops: creator network, orders, invoices"),
                   ("promo_events", "Promotions & events, online + offline"), ("api", "REST API & integrations")]
 PLAN_PITCH = {"free": ("Try it, no card needed", "Need more AI, analytics or influencer tools? Starter adds them."),
@@ -277,7 +366,7 @@ FEATURE_PITCH = {
     # Says what paying adds AND what the free plan already has, because the free plan has a lot:
     # the ready-made campaign templates, the weekly industry briefings, the Idea Bank and the
     # mood boards. What costs money is Debut writing a new one for your own brand.
-    "ai": ("AI Studio", "Have Debut write a GTM plan, ad copy, a landing page or a press release for "
+    "ai": ("AI Studio", "Have Debut write a launch plan, ad copy, a landing page or a press release for "
                         "your own brand. The ready-made templates, the weekly industry briefings and "
                         "the Idea Bank stay free on every plan."),
     "influencers": ("Influencer discovery & outreach", "Find creators, track every outreach and reply, and never lose a lead to a buried DM."),

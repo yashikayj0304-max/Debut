@@ -84,6 +84,30 @@ dialog{border:var(--bw) solid var(--out);box-shadow:var(--hard-lg)}
 .deb .deb-arm{fill:none;stroke:var(--out);stroke-width:5;stroke-linecap:round}.deb .deb-hand{fill:var(--pri);stroke:var(--out);stroke-width:3.5}
 .deb .deb-lens{fill:rgba(255,255,255,.55);stroke:var(--out);stroke-width:4}.deb .deb-handle{stroke:var(--out);stroke-width:6;stroke-linecap:round}
 .deb .deb-z{font:800 14px var(--font-d);fill:var(--out)}.deb .deb-z2{font-size:12px}
+
+/* Deb on a primary-coloured surface.
+   Her body is var(--pri) and the Ask Deb button and the chat header are both background:var(--pri),
+   so she was painted in exactly the colour she sat on and all that showed was her outline. The
+   palette sweep passed all thirty palettes while this was happening, because that sweep measures
+   text and she is a drawing.
+   On those two surfaces she is inverted: the body takes --on (the token each palette defines as
+   the colour that reads on --pri) and her features take --pri, so the contrast is whatever the
+   palette already guarantees for a label on a button. The white glint and white shine are dropped
+   because they would disappear into a now-light body, and the shadow goes with them - she is
+   sitting on a button, not on the ground. */
+.deb-fab .deb .deb-body,.deb-hd .deb .deb-body{fill:var(--on,#fff);stroke:var(--on,#fff)}
+.deb-fab .deb .deb-eye,.deb-hd .deb .deb-eye,
+.deb-fab .deb .deb-mouth-o,.deb-hd .deb .deb-mouth-o,
+.deb-fab .deb .deb-z,.deb-hd .deb .deb-z{fill:var(--pri)}
+.deb-fab .deb .deb-mouth,.deb-hd .deb .deb-mouth,
+.deb-fab .deb .deb-eye-l,.deb-hd .deb .deb-eye-l,
+.deb-fab .deb .deb-sprout,.deb-hd .deb .deb-sprout,
+.deb-fab .deb .deb-arm,.deb-hd .deb .deb-arm{stroke:var(--pri)}
+.deb-fab .deb .deb-hand,.deb-hd .deb .deb-hand{fill:var(--on,#fff);stroke:var(--pri)}
+.deb-fab .deb .deb-leaf,.deb-hd .deb .deb-leaf{stroke:var(--pri)}
+.deb-fab .deb .deb-glint,.deb-hd .deb .deb-glint,
+.deb-fab .deb .deb-shine,.deb-hd .deb .deb-shine,
+.deb-fab .deb .deb-shadow,.deb-hd .deb .deb-shadow{display:none}
 @media(prefers-reduced-motion:no-preference){
  .deb-wave .deb-hand,.deb-wave .deb-arm{transform-origin:92px 66px;animation:wave 1.4s ease-in-out infinite}
  @keyframes wave{0%,100%{transform:rotate(0)}50%{transform:rotate(-16deg)}}
@@ -307,8 +331,15 @@ form.filters .btn{flex:none}
 .howto.muted,.kan+.sr-only{margin:4px 0 12px}
 .kan .col h3{display:flex;align-items:center;gap:8px}
 .kan .col h3 .ct{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.kan .cnt{font-size:12px;font-weight:800;border:2px solid currentColor;border-radius:99px;padding:0 8px;line-height:18px;opacity:.85}
-.kan .cadd{width:24px;height:24px;border-radius:50%;border:2px solid currentColor;display:inline-grid;place-items:center;font-weight:800;text-decoration:none;color:inherit;line-height:1;transition:transform .12s}
+/* The count and the "+" were both 2px rings in the current colour, touching, so a column
+   header read as two identical buttons when only one of them does anything. The count is
+   information: it loses the ring and sits quietly. The "+" is the action: it keeps the
+   circle, moves to the right-hand end where an action belongs, and grows to 28px so a
+   thumb can hit it. */
+.kan .kan-h{display:flex;align-items:center;gap:8px}
+.kan .cnt{font-size:12px;font-weight:800;background:var(--bt1,#ffffff14);color:var(--mut);border-radius:99px;padding:1px 9px;line-height:18px}
+.kan .cadd{margin-left:auto;width:28px;height:28px;min-width:28px;border-radius:50%;border:2px solid currentColor;display:inline-grid;place-items:center;font-weight:800;text-decoration:none;color:inherit;line-height:1;transition:transform .12s,background .12s}
+.kan .cadd:focus-visible,.kan .cadd:hover{background:var(--pri);color:var(--on);border-color:var(--pri)}
 .kan .cadd:hover{transform:scale(1.15) rotate(90deg)}
 .klist{min-height:70px;display:flex;flex-direction:column;gap:9px;border-radius:14px}
 .klist:empty::before{content:"Drop a card here";display:grid;place-items:center;min-height:64px;border:2px dashed var(--line,#cfc6f2);border-radius:14px;color:var(--mut);font-size:13px;font-weight:600}

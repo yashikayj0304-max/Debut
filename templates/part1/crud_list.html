@@ -1,4 +1,18 @@
-{% extends "base.html" %}{% from "_empty.html" import empty %}{% from "_bold.html" import line %}{% block body %}{{ line(key) }}{% set popup = true %}{% set pop = ' onclick="return openOverlay(this.href,\'\')"'|safe if popup else '' %}
+{% extends "base.html" %}{% from "_empty.html" import empty %}{% from "_bold.html" import line %}
+{% macro plan_card(p) %}
+<div class="card tpl-card">
+  <b>{{ p.icon }} {{ p.title }}</b>
+  <p class="muted" style="margin:4px 0 8px">{{ p.blurb }}</p>
+  <p class="tpl-meta"><span class="pill">{{ p.tag }}</span> <span class="pill">₹{{ '{:,}'.format(p.budget) }} budget</span></p>
+  <details style="margin:0 0 8px"><summary class="muted" style="font-size:13px;cursor:pointer">Read the goal</summary>
+    <p class="muted" style="margin:6px 0 0;font-size:13px">{{ p.goal }}</p></details>
+  <form method="post" action="{{ url_for('plan_from_template', tkey=p.key) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn">Start from this</button>
+  </form>
+</div>
+{% endmacro %}
+{% block body %}{{ line(key) }}{% set popup = true %}{% set pop = ' onclick="return openOverlay(this.href,\'\')"'|safe if popup else '' %}
 {% if key == "content_items" %}{% set vw = "list" %}{% include "_views.html" %}{% endif %}
 <div class="head"><h1>{{ m.icon }} {{ m.title }}</h1><div class="acts">
 {% if role != 'viewer' %}<a class="btn" href="{{ url_for('m_new', key=key) }}"{{ pop }}>+ New</a>{% endif %}
@@ -12,6 +26,18 @@
 {% if role != 'viewer' %}<details id="importcsv" style="margin:6px 0"><summary class="muted" style="cursor:pointer">Import from CSV</summary><form method="post" action="{{ url_for('m_import', key=key) }}" enctype="multipart/form-data" class="card" style="margin-top:8px"><p class="muted">One row per record, up to 2,000 rows. Column names can match the example sheet or the field labels. Dates like 13/11/2026 or 13 Nov 2026 are fine. Built it in Excel? Save it as CSV (UTF-8) first. We will tell you about anything we could not read.</p><input type="file" name="file" aria-label="CSV file" accept=".csv" required> <button class="btn sm">Import</button></form></details>{% endif %}
 {% if gap_banner %}<div class="banner"><a href="{{ url_for('analytics') ~ '#health' }}">⚠ {{ gap_banner }} gap{{ 's' if gap_banner != 1 else '' }} here — see Marketing Health for the full checklist</a></div>{% endif %}
 <p class="muted">{{ m.desc }}</p>
+{% if plan_tpl %}
+{# Ready-made launch plans. The ones that fit this industry lead; nothing is hidden, because a
+   cafe owner may well want the subscription plan. Collapsed once they have written some of
+   their own, so the page does not keep selling a starting point to someone past the start. #}
+<details class="card pt-lib"{{ ' open' if not rows }}>
+  <summary><b>📋 Start from a ready-made plan</b> <span class="muted">· {{ (plan_tpl.mine + plan_tpl.rest)|length }} written out in full, every word editable</span></summary>
+  {% if plan_tpl.mine %}<h3 class="tpl-grp">For {{ plan_tpl.ind|lower }}</h3>
+  <div class="tpl-list">{% for p in plan_tpl.mine %}{{ plan_card(p) }}{% endfor %}</div>{% endif %}
+  <h3 class="tpl-grp">{{ 'Everything else' if plan_tpl.mine else 'All plans' }}</h3>
+  <div class="tpl-list">{% for p in plan_tpl.rest %}{{ plan_card(p) }}{% endfor %}</div>
+</details>
+{% endif %}
 {% if dist and dist|length > 0 %}{% set _tot = dist|sum(attribute=1) %}<div class="dist" aria-label="{{ ffield[1] }} breakdown"><div class="dist-bar">{% for v, c in dist %}<i class="dc{{ loop.index0 % 6 }}" style="flex:{{ c }}" title="{{ v }}: {{ c }}"></i>{% endfor %}</div>
 <div class="dist-leg"><span class="dist-tot"><b>{{ _tot }}</b> total</span>{% for v, c in dist %}<a href="?f={{ v|urlencode }}{{ '&sort=' ~ (sort|urlencode) if sort }}{{ '&dir=' ~ sdir if sort.startswith('col:') }}" class="dist-chip{{ ' on' if f == v else '' }}"><i class="dc{{ loop.index0 % 6 }}"></i>{{ v }} <b>{{ c }}</b></a>{% endfor %}</div></div>{% endif %}
 <form class="filters" method="get">

@@ -39,12 +39,29 @@ needs changing.
 
 # name, ISO date, kind, verify, note
 FESTIVALS = {
+    # The file opened at 26 January 2027, which meant that for the whole of December 2026 the
+    # calendar held nothing at all: a deck built for a 30 December launch walked a "Before you buy"
+    # post onto Christmas Day and "3 reasons" onto New Year's Day, because as far as Debut knew
+    # those were ordinary Mondays. The tail of 2026 is here for that reason.
+    2026: [
+
+        ("Christmas", "2026-12-25", "Festival", False, ""),
+    ],
     2027: [
+
+        ("New Year's Day", "2027-01-01", "Festival", False, ""),
+        ("Lohri", "2027-01-14", "Festival", False, "Kept the evening before Makar Sankranti; a few calendars say 13 January"),
+        ("Makar Sankranti / Pongal", "2027-01-15", "Festival", False, "The Sun enters Makara after sunset on 14 January, so most Indian panchangs keep it on the 15th; some lists say 14 January"),
         ("Republic Day", "2027-01-26", "Festival", False, ""),
+        ("Vasant Panchami", "2027-02-11", "Festival", False, ""),
+        ("Valentine's Day", "2027-02-14", "Festival", False, ""),
+        ("Maha Shivaratri", "2027-03-06", "Festival", False, ""),
+        ("International Women's Day", "2027-03-08", "Awareness day", False, ""),
         ("Id-ul-Fitr (Ramzan Eid)", "2027-03-10", "Festival", True, ""),
         ("Holika Dahan", "2027-03-22", "Festival", False, "Some calendars mark the day of colours here instead of the 23rd"),
         ("Holi", "2027-03-23", "Festival", False, "Central holiday list date; some panchangs say 22 March"),
         ("Good Friday", "2027-03-26", "Festival", False, ""),
+        ("Baisakhi / Vaisakhi", "2027-04-14", "Festival", False, ""),
         ("Ram Navami", "2027-04-15", "Festival", False, ""),
         ("Mahavir Jayanti", "2027-04-19", "Festival", False, ""),
         ("Id-ul-Zuha (Bakrid)", "2027-05-17", "Festival", True, ""),
@@ -54,22 +71,35 @@ FESTIVALS = {
         ("Raksha Bandhan", "2027-08-17", "Festival", False, ""),
         ("Janmashtami", "2027-08-25", "Festival", False, ""),
         ("Ganesh Chaturthi", "2027-09-04", "Festival", False, ""),
+        ("Sharad Navratri begins", "2027-09-30", "Festival", False, "Nine days of buying; the run matters more than the one date"),
         ("Gandhi Jayanti", "2027-10-02", "Festival", False, ""),
         ("Dussehra (Vijaya Dashami)", "2027-10-09", "Festival", False, ""),
+        ("Karwa Chauth", "2027-10-18", "Festival", False, ""),
+        ("Dhanteras", "2027-10-27", "Festival", False, "Opens the five days of Diwali and is the biggest buying day of them"),
         ("Naraka Chaturdashi (Choti Diwali)", "2027-10-28", "Festival", False, "Observed as Deepavali in Tamil Nadu"),
         ("Diwali (Deepavali)", "2027-10-29", "Festival", False, "Tamil Nadu and parts of Karnataka observe 28 October"),
+        ("Govardhan Puja", "2027-10-30", "Festival", False, ""),
+        ("Bhai Dooj", "2027-10-31", "Festival", False, ""),
+        ("Chhath Puja", "2027-11-04", "Festival", False, ""),
         ("Guru Nanak Jayanti", "2027-11-14", "Festival", False, ""),
         ("Christmas", "2027-12-25", "Festival", False, ""),
     ],
     2028: [
+
+        ("New Year's Day", "2028-01-01", "Festival", False, ""),
+        ("Lohri", "2028-01-14", "Festival", False, ""),
+        ("Makar Sankranti / Pongal", "2028-01-15", "Festival", False, ""),
         ("Republic Day", "2028-01-26", "Festival", False, ""),
+        ("Valentine's Day", "2028-02-14", "Festival", False, ""),
         ("Maha Shivaratri", "2028-02-23", "Festival", False, ""),
         ("Id-ul-Fitr (Ramzan Eid)", "2028-02-27", "Festival", True, ""),
+        ("International Women's Day", "2028-03-08", "Awareness day", False, ""),
         ("Holika Dahan", "2028-03-10", "Festival", False, ""),
         ("Holi", "2028-03-11", "Festival", False, ""),
         ("Gudi Padwa / Ugadi", "2028-03-27", "Festival", False, "Also the first day of Chaitra Navratri"),
         ("Ram Navami", "2028-04-03", "Festival", False, ""),
         ("Mahavir Jayanti", "2028-04-07", "Festival", False, ""),
+        ("Baisakhi / Vaisakhi", "2028-04-14", "Festival", False, "Some calendars say 13 April"),
         ("Good Friday", "2028-04-14", "Festival", False, ""),
         ("Id-ul-Zuha (Bakrid)", "2028-05-06", "Festival", True, ""),
         ("Buddha Purnima", "2028-05-08", "Festival", False, ""),
@@ -78,15 +108,49 @@ FESTIVALS = {
         ("Janmashtami", "2028-08-13", "Festival", False, ""),
         ("Independence Day", "2028-08-15", "Festival", False, ""),
         ("Ganesh Chaturthi", "2028-08-23", "Festival", False, ""),
+        ("Sharad Navratri begins", "2028-09-19", "Festival", False, "Nine days of buying; the run matters more than the one date"),
         ("Sharad Navratri begins", "2028-09-19", "Festival", False, ""),
         ("Dussehra (Vijaya Dashami)", "2028-09-27", "Festival", False, ""),
         ("Gandhi Jayanti", "2028-10-02", "Festival", False, ""),
+        ("Karwa Chauth", "2028-10-07", "Festival", False, ""),
         ("Karva Chauth", "2028-10-07", "Festival", False, ""),
+        ("Dhanteras", "2028-10-15", "Festival", False, "Opens the five days of Diwali and is the biggest buying day of them"),
         ("Dhanteras", "2028-10-15", "Festival", False, ""),
         ("Diwali (Deepavali)", "2028-10-17", "Festival", False, "Narak Chaturdashi falls on the same day this year"),
+        ("Govardhan Puja", "2028-10-18", "Festival", False, ""),
+        ("Bhai Dooj", "2028-10-19", "Festival", False, ""),
         ("Bhai Dooj", "2028-10-19", "Festival", False, ""),
         ("Chhath Puja", "2028-10-23", "Festival", False, ""),
         ("Christmas", "2028-12-25", "Festival", False, ""),
+    ],
+    2029: [
+        ("New Year's Day", "2029-01-01", "Festival", False, ""),
+        ("Lohri", "2029-01-13", "Festival", False, "Kept the evening before Makar Sankranti"),
+        ("Makar Sankranti / Pongal", "2029-01-14", "Festival", False, ""),
+        ("Vasant Panchami", "2029-01-19", "Festival", False, ""),
+        ("Republic Day", "2029-01-26", "Festival", False, ""),
+        ("Maha Shivaratri", "2029-02-11", "Festival", False, ""),
+        ("Valentine's Day", "2029-02-14", "Festival", False, ""),
+        ("Id-ul-Fitr (Ramzan Id)", "2029-02-15", "Festival", True, ""),
+        ("Holika Dahan", "2029-02-28", "Festival", False, ""),
+        ("Holi", "2029-03-01", "Festival", False, ""),
+        ("International Women's Day", "2029-03-08", "Awareness day", False, ""),
+        ("Baisakhi / Vaisakhi", "2029-04-14", "Festival", False, ""),
+        ("Ram Navami", "2029-04-23", "Festival", False, ""),
+        ("Independence Day", "2029-08-15", "Festival", False, ""),
+        ("Raksha Bandhan", "2029-08-23", "Festival", False, ""),
+        ("Janmashtami", "2029-09-01", "Festival", False, ""),
+        ("Ganesh Chaturthi", "2029-09-11", "Festival", False, ""),
+        ("Gandhi Jayanti", "2029-10-02", "Festival", False, ""),
+        ("Sharad Navratri begins", "2029-10-08", "Festival", False, "Nine days of buying; the run matters more than the one date"),
+        ("Dussehra", "2029-10-16", "Festival", False, ""),
+        ("Karwa Chauth", "2029-10-26", "Festival", False, ""),
+        ("Dhanteras", "2029-11-03", "Festival", True, "Taken as two days before Diwali, the spacing the 2027 and 2028 lists both show; confirm against a panchang"),
+        ("Diwali (Deepavali)", "2029-11-05", "Festival", False, "Opens the five days of Diwali and is the biggest buying week of the year"),
+        ("Govardhan Puja", "2029-11-06", "Festival", True, "Taken as the day after Diwali; confirm against a panchang"),
+        ("Bhai Dooj", "2029-11-07", "Festival", True, "Taken as two days after Diwali; confirm against a panchang"),
+        ("Chhath Puja", "2029-11-11", "Festival", False, ""),
+        ("Christmas", "2029-12-25", "Festival", False, ""),
     ],
 }
 
@@ -133,6 +197,22 @@ def note_for(name, date):
     return ""
 
 
+def months_covered(today_iso=None):
+    """How many whole months of festivals are left ahead of today.
+
+    missing_years() answers "is this year listed", which only turns true on 1 January and says
+    nothing in November about a calendar that runs out in six weeks. This is the number that
+    matters: a deck planned for a launch three months out needs the calendar to reach past it.
+    """
+    import datetime as _dt
+    today = _dt.date.fromisoformat(today_iso) if today_iso else _dt.date.today()
+    ahead = [d for _n, d, _k in between(today.isoformat(), "2099-12-31")]
+    if not ahead:
+        return 0
+    last = _dt.date.fromisoformat(max(ahead))
+    return max(0, (last.year - today.year) * 12 + (last.month - today.month))
+
+
 def missing_years(today_iso):
     """Years still ahead that this file does not cover.
 
@@ -150,4 +230,8 @@ def missing_years(today_iso):
     needed = {d.year + 1}
     if (_dt.date(d.year, 12, 31) - d).days > 45:
         needed.add(d.year)
-    return sorted(y for y in needed if y not in FESTIVALS)
+    # Presence of a year is not coverage. 2026 was added for Christmas alone, and on that test a
+    # year holding one December date counted as done - so a calendar with a single row in it would
+    # have reported itself complete for ten months. A real year carries twenty to thirty.
+    thin = {y for y, rows in FESTIVALS.items() if len(rows) < 6}
+    return sorted(y for y in needed if y not in FESTIVALS or y in thin)

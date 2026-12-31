@@ -3,6 +3,12 @@
 Nothing here owns data or routes. A hub is only a way of grouping pages that already exist, so every
 feature, URL, role rule and plan lock keeps working. A tab is shown only when the page it points to is
 already in the user's own navigation (role, industry and plan are decided there, not here)."""
+import config as C
+
+# What /launch-deck is called in the menu. In service mode the page is not a builder any more, so
+# calling it "Launch deck" sends people looking for a button that is deliberately not there.
+_DECK_TAB = "🚀 Get a launch plan" if C.DECK_SERVICE else "🎁 Launch deck"
+_DECK_HUB = "Launch plans" if C.DECK_SERVICE else "Launch deck & plan"
 
 # (label, endpoint, url_for kwargs, extra path prefixes that belong to this tab, "visible like" endpoint/key override)
 HUBS = [
@@ -23,8 +29,12 @@ HUBS = [
         ("💡 Ideas", "ideas", {}, [], None),
         ("🧩 Templates", "templates_gallery", {}, [], "mgr"),
         ("📡 Live news", "pulse_page", {}, [], None)]),
-    dict(key="plan", icon="🧭", label="Launch playbook", lv=1, tabs=[
-        ("🎁 Launch deck", "studio.launch_deck", {}, ["/launch-deck"], None),
+    # Named after the Launch deck, because that is what people come looking for and it is the
+    # one thing they pay for. The section already opened /launch-deck; only the label did not
+    # say so, so someone scanning the menu for "launch deck" saw a compass and a word they
+    # had not been taught yet, and concluded it was missing.
+    dict(key="plan", icon="🎁", label=_DECK_HUB, lv=1, tabs=[
+        (_DECK_TAB, "studio.launch_deck", {}, ["/launch-deck"], None),
         ("🚀 Launch plans", "m_list", {"key": "gtm_plans"}, [], None),
         ("🎯 Ideal customers", "m_list", {"key": "personas"}, [], None),
         ("🕵️ Competitors", "m_list", {"key": "competitors"}, [], None),
@@ -45,13 +55,18 @@ HUBS = [
         ("🔭 Find influencers", "discover", {}, [], None),
         ("📰 PR & media", "m_list", {"key": "pr_contacts"}, [], None),
         ("✉️ Outreach templates", "m_list", {"key": "outreach_templates"}, [], None)]),
-    dict(key="money", icon="💸", label="Freelancers & Payments", lv=3, tabs=[
+    # "Freelancers & Payments" was two characters too long for the sidebar and rendered as
+    # "Freelancers & Payme…", which reads like a fault rather than a name.
+    dict(key="money", icon="💸", label="Freelancers & pay", lv=3, tabs=[
         ("📊 Creator overview", "content_ops", {}, [], None),
         ("✍️ Freelance creators", "m_list", {"key": "creators"}, [], None),
         ("🧾 Invoices & payouts", "m_list", {"key": "payments"}, [], None),
         ("📦 Content orders", "m_list", {"key": "content_orders"}, [], None),
         ("💳 Rate card", "m_list", {"key": "rate_card"}, [], None)]),
-    dict(key="team", icon="👥", label="Team", lv=3, tabs=[
+    # lv=2, not 3. Approvals, chat and who can see what are everyday things for anyone running
+    # a workspace with another person in it - and at level 3 this sat below the specialist
+    # sections (influencers, freelancer payments), last in a list long enough to scroll.
+    dict(key="team", icon="👥", label="Team", lv=2, tabs=[
         ("✅ Approvals", "tm.approvals", {}, [], None),
         ("💬 Chat", "tm.chat", {}, ["/chat"], None),
         ("👑 Team hub", "team_hub", {}, ["/kudos"], "mgr"),
@@ -61,8 +76,15 @@ HUBS = [
         ("🎉 Team cheers", "kudos", {}, [], "nc")]),
 ]
 
-# Default sidebar order: a day's work first, then planning and launching, then growing, then people.
-ORDER = ["content", "tasks", "brand", "plan", "people", "sales", "money", "results", "team", "news"]      # AI help and market news come last: useful, not daily
+# Default sidebar order: a day's work first, then launching, then the people you work with,
+# then growing, then the specialist corners.
+#
+# Team moved up from ninth. "people" in this list is Influencers & PR, not colleagues, so
+# Team sat behind three sections a given business may never open - and it holds Approvals,
+# Chat, and who can see what, which are daily things for anyone who has invited somebody.
+# The sidebar offers "+ Invite" at the very top, so the idea arrives in the first inch of
+# the menu and the place to do it was the last thing before the fold.
+ORDER = ["content", "tasks", "brand", "plan", "team", "sales", "results", "people", "money", "news"]      # AI help and market news come last: useful, not daily
 HUBS.sort(key=lambda x: ORDER.index(x["key"]))
 
 

@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% block body %}<div class="head"><h1>📣 What people asked for</h1><a class="btn ghost" href="{{ url_for('admin.index') }}">← Admin</a></div>
+<p class="muted">Edition: <b>{{ edition }}</b>. {{ active }} of {{ n_ws }} workspaces have told you something. A number this small is normal early — and the <i>names</i> below matter more than the counts until it is above twenty.</p>
+
+<h2 class="tpl-h">Tapped "I want this"</h2>
+<p class="muted">Unprompted, so this is the strongest signal on the page. The zeros are worth as much as the top of the list: something nobody reaches for is something not to build.</p>
+{% set top = ranked[0].n if ranked and ranked[0].n else 1 %}
+<div class="card">
+<table><thead><tr><th>Feature</th><th style="width:55%"></th><th>Asked</th></tr></thead><tbody>
+{% for r in ranked %}
+<tr><td>{{ r.label }}</td>
+  <td><div class="dm-bar"><i style="width:{{ (100 * r.n / top)|round|int }}%"></i></div></td>
+  <td><b>{{ r.n }}</b></td></tr>
+{% endfor %}
+</tbody></table>
+</div>
+
+{% if notes %}
+<h2 class="tpl-h" style="margin-top:22px">…and what they said while asking</h2>
+{% for r in notes %}
+<div class="card"><div class="tag">{{ r['wname'] }} · {{ r['industry'] or 'general' }} · {{ r['email'] }} · {{ r['created_at']|string|truncate(16, True, '') }}</div>
+  <div style="white-space:pre-wrap;margin-top:6px">{{ r['message'] }}</div></div>
+{% endfor %}
+{% endif %}
+
+<h2 class="tpl-h" style="margin-top:22px">Wishes</h2>
+<p class="muted">Typed into the bar at the top of the app, or the box on the What's coming page. These are the ones that tell you about a need you had not thought of.</p>
+{% for r in wishes %}
+<div class="card"><div class="tag">{{ r['wname'] }} · {{ r['industry'] or 'general' }} · {{ r['email'] }} · on {{ r['page'] or '—' }} · {{ r['created_at']|string|truncate(16, True, '') }}</div>
+  <div style="white-space:pre-wrap;margin-top:6px">{{ r['message'] }}</div></div>
+{% else %}<p class="muted">Nothing yet. If this stays empty after twenty people have used the app, the bar is not visible enough or the app is not interesting enough — both are worth knowing.</p>{% endfor %}
+{% endblock %}

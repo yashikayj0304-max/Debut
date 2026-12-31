@@ -3,7 +3,11 @@
 <h3>Launch metrics</h3>
 <div class="grid" style="margin:8px 0"><div class="tile"><span class="muted">New users (7 / 30 days)</span><b>{{ metrics.users_7 }} / {{ metrics.users_30 }}</b></div><div class="tile"><span class="muted">New workspaces (7 days)</span><b>{{ metrics.ws_7 }}</b></div>
 <div class="tile"><span class="muted">Workspaces active in 7 days</span><b>{{ metrics.active_7 }}</b></div><div class="tile"><span class="muted">AI credits today / 30 days</span><b>{{ metrics.ai_today }} / {{ metrics.ai_30 }}</b></div>
-<div class="tile"><span class="muted">New subscriptions (30 days)</span><b>{{ metrics.subs_30 }}</b></div><a class="tile" href="{{ url_for('admin.feedback_inbox') }}" style="text-decoration:none"><span class="muted">Open feedback</span><b>{{ metrics.open_feedback }}</b></a></div>
+<div class="tile"><span class="muted">New subscriptions (30 days)</span><b>{{ metrics.subs_30 }}</b></div><a class="tile" href="{{ url_for('admin.feedback_inbox') }}" style="text-decoration:none"><span class="muted">Open feedback</span><b>{{ metrics.open_feedback }}</b></a>
+<a class="tile" href="{{ url_for('admin.deck_queue') }}" style="text-decoration:none"><span class="muted">Launch plans waiting</span><b>{{ metrics.deck_waiting }}</b></a>
+<a class="tile" href="{{ url_for('admin.deck_queue') }}" style="text-decoration:none"><span class="muted">Asked but not paid</span><b>{{ metrics.deck_unpaid }}</b></a>
+<a class="tile" href="{{ url_for('admin.deck_queue') }}" style="text-decoration:none"><span class="muted">Launch plan income</span><b>₹{{ metrics.deck_earned }}</b></a>
+{% if C.PRELAUNCH %}<a class="tile" href="{{ url_for('admin.demand') }}" style="text-decoration:none"><span class="muted">People who told you something</span><b>{{ metrics.demand_voices }}</b></a>{% endif %}</div>
 {% if metrics.signups %}<p class="muted">Signups by day (last 14 days): {% for d, n in metrics.signups %}<span class="badge">{{ d[5:] }}: {{ n }}</span> {% endfor %}</p>{% endif %}
 {# Said here rather than discovered by a customer in October. The festival dates are written out
    year by year in festivals.py, because a lunar date cannot be stored as a month and a day. #}

@@ -1,0 +1,281 @@
+"""What "Your real details" should show as an example, by industry.
+
+The studio asks the owner for the handful of true things it refuses to invent - a price, a review, a
+number, a discount code - and shows an example in each box so it is obvious what sort of answer fits.
+Every one of those examples was a kulhad gift box, because the fields were written while that was the
+test case. A D2C skincare brand filling this in was asked for its price with "₹899;;2 kulhads + 250g
+masala chai" in the box, which reads as somebody else's product and makes the whole form feel like a
+demo of something that is not for you.
+
+These are the same fields with an example drawn from each industry. Nothing here is ever saved or
+shown on a post - they are placeholder text, which disappears the moment the owner types - and
+`studio.brand_facts` still reads only what was actually typed.
+
+An industry with no entry here, and any single field missing from one, falls back to GENERAL.
+"""
+
+# The fallback. Deliberately a plain, unglamorous business so it reads as an example rather than as
+# the kind of brand the app expects you to be.
+GENERAL = {
+    "prod": "What you sell, in a few words",
+    "price": "₹999;;what the price includes",
+    "off": "Opening offer",
+    "code": "WELCOME10",
+    "proof": "200+ orders so far",
+    "rev": "Exactly what one customer wrote to you, word for word.",
+    "revwho": "First name, city",
+    "rating": "4.6",
+    "feats": "One true thing;Another true thing;A third",
+    "why": "Why someone picks you;And another reason;And a third",
+    "ask": "The question you are asked most",
+    "answer": "Your honest answer to it",
+    "nums": "200+ orders;4.6★ rating;Ships in 3 days",
+    "menu": "Item - ₹999;Bigger one - ₹1,499;Bulk - on request",
+    "steps": "You message us;We confirm;We deliver",
+    "tips": "A tip you would really give;Another;A third",
+}
+
+EXAMPLES = {
+    "d2c": {
+        "prod": "Vitamin C face serum, 30ml",
+        "price": "₹749;;30ml bottle, 2-month supply",
+        "off": "First-order offer", "code": "FIRST15",
+        "proof": "12,000 bottles sold", "rating": "4.6",
+        "rev": "Three weeks in and the dullness is gone. I have reordered twice.",
+        "revwho": "Sneha, Pune",
+        "feats": "10% vitamin C;Fragrance-free;Dermat-tested",
+        "why": "Made in small batches;No fragrance, so sensitive skin can use it;We publish the full ingredient list",
+        "ask": "Will this suit oily skin?",
+        "answer": "Yes — it is water-based and does not clog pores. Patch-test for a day first.",
+        "nums": "12,000 bottles sold;4.6★ from 800 reviews;Ships in 2 days",
+        "menu": "30ml - ₹749;Twin pack - ₹1,299;Travel size - ₹299",
+        "steps": "Order on our site;We pack the same day;It reaches you in 2 to 4 days",
+        "tips": "Use it at night, not before the sun;Start every other day;Store it away from the window",
+    },
+    "hospitality": {
+        "prod": "Sunday brunch for two",
+        "price": "₹1,200;;per head, buffet with one drink",
+        "off": "Weekday lunch offer", "code": "LUNCH20",
+        "proof": "Fully booked 6 Sundays running", "rating": "4.7",
+        "rev": "We came for coffee and stayed three hours. Nobody rushed us once.",
+        "revwho": "Arjun, Bengaluru",
+        "feats": "Live counters;Vegetarian and Jain on request;Kids eat free under 6",
+        "why": "The chef shops the market himself;Everything is cooked to order;We keep a quiet room for work",
+        "ask": "Do you take walk-ins?",
+        "answer": "On weekdays yes. Weekends book out by Thursday, so call ahead.",
+        "nums": "4.7★ on Google;Seats 60;Open 7 days",
+        "menu": "Brunch - ₹1,200;High tea - ₹650;Private dining - on request",
+        "steps": "Call or DM to book;Tell us the headcount;We hold the table for 15 minutes",
+        "tips": "Book the 12:30 slot for a quieter room;Tell us about allergies when you book;Parking is easiest on the side lane",
+    },
+    "fmcg": {
+        "prod": "Masala peanuts, 200g pack",
+        "price": "₹60;;200g pack, MRP inclusive of taxes",
+        "off": "Festive pack offer", "code": "",
+        "proof": "In 4,000 stores", "rating": "4.3",
+        "rev": "My children finish a pack in one sitting. I now buy the carton.",
+        "revwho": "Meena, Indore",
+        "feats": "Roasted, not fried;No palm oil;Resealable pack",
+        "why": "Roasted in small batches;We print the roast date, not just the expiry;Same recipe for 11 years",
+        "ask": "Where can I buy this near me?",
+        "answer": "Most Reliance Smart and local kirana stores in the city. Message us your pin code and we will tell you the nearest.",
+        "nums": "4,000 stores;11 years;3 flavours",
+        "menu": "200g - ₹60;500g - ₹135;Carton of 12 - ₹680",
+        "steps": "Ask your kirana for it by name;Or order the carton from us;We deliver to distributors in 5 days",
+        "tips": "Ask your store to stock it if they do not;The carton works out cheaper per gram;Keep it sealed after opening",
+    },
+    "saas": {
+        "prod": "Billing software for dental clinics",
+        "price": "₹1,999;;per clinic per month, unlimited users",
+        "off": "Annual plan offer", "code": "ANNUAL2",
+        "proof": "Used by 340 clinics", "rating": "4.5",
+        "rev": "Our front desk stopped keeping a parallel register in the second week.",
+        "revwho": "Dr Kapoor, Jaipur",
+        "feats": "GST invoices;Works offline;Imports your old records",
+        "why": "Built with three clinics, not guessed at;Your data exports in one click;A real person answers support",
+        "ask": "Can we move our old records in?",
+        "answer": "Yes — send us the Excel or Tally export and we do the import for you, free, in the first week.",
+        "nums": "340 clinics;99.9% uptime;Set up in a day",
+        "menu": "Single clinic - ₹1,999/mo;Up to 3 - ₹4,499/mo;Chain - on request",
+        "steps": "Book a 20-minute demo;We set up your clinic;You start billing the same week",
+        "tips": "Do the import before you add staff;Turn on daily backup on day one;Train the front desk, not the dentist",
+    },
+    "realestate": {
+        "prod": "2BHK at Palm Grove, Wakad",
+        "price": "₹78 lakh;;all-inclusive, 980 sq ft carpet",
+        "off": "Launch-phase pricing", "code": "",
+        "proof": "41 of 60 flats booked", "rating": "4.4",
+        "rev": "They showed us the actual floor, not a model flat. That decided it.",
+        "revwho": "Priya and Sameer, Pune",
+        "feats": "RERA registered;Possession Dec 2027;Covered parking included",
+        "why": "We show the real floor, not a mock-up;One price, no hidden charges;The builder has delivered 4 projects here",
+        "ask": "Is the price negotiable?",
+        "answer": "The base price is fixed. What we can move on is the payment schedule — ask us about the 20:80 plan.",
+        "nums": "41 of 60 booked;980 sq ft carpet;RERA P52100XXXXX",
+        "menu": "2BHK - ₹78 lakh;3BHK - ₹1.05 crore;Shop - on request",
+        "steps": "Book a site visit;We walk you through the actual floor;Token blocks the flat for 15 days",
+        "tips": "Visit on a weekday to see the traffic honestly;Ask for the RERA page, not the brochure;Check the water source before you book",
+    },
+    "education": {
+        "prod": "NEET crash course, 12 weeks",
+        "price": "₹18,000;;12 weeks, 3 mock tests a week",
+        "off": "Early-bird fee", "code": "EARLY10",
+        "proof": "63 students cleared last year", "rating": "4.8",
+        "rev": "The weekly mock analysis was the thing. She stopped repeating the same mistakes.",
+        "revwho": "Mr Deshmukh, parent",
+        "feats": "Batch of 25, not 200;Recorded, so a missed class is not lost;Doubt hour every evening",
+        "why": "The teacher who teaches is the one who makes the paper;We cap the batch at 25;Parents get the test report, not a summary",
+        "ask": "What if my child misses a class?",
+        "answer": "Every class is recorded and stays open till the exam. The doubt hour covers anything missed.",
+        "nums": "63 selections;Batch of 25;12 weeks",
+        "menu": "Crash course - ₹18,000;Test series only - ₹4,000;1:1 doubt hours - ₹600/hr",
+        "steps": "Attend a free demo class;We check the current level;Join the batch that fits",
+        "tips": "Sit the demo with your child, not instead of them;Ask to see a real test report;Start the test series early, not in the last month",
+    },
+    "healthcare": {
+        "prod": "Full-body health check",
+        "price": "₹2,400;;68 tests, report in 24 hours",
+        "off": "Family package", "code": "FAMILY4",
+        "proof": "9,000 checks done", "rating": "4.6",
+        "rev": "Home collection at 7am and the report was on my phone before lunch.",
+        "revwho": "Ramesh, Hyderabad",
+        "feats": "Home sample collection;NABL-accredited lab;Doctor call to explain the report",
+        "why": "A doctor explains the report, not just a PDF;NABL lab, not a collection agent;Same-day reports for routine tests",
+        "ask": "Do I need to fast?",
+        "answer": "Yes — 10 to 12 hours for this panel. Water is fine. We collect between 6:30 and 9am for that reason.",
+        "nums": "68 tests;Report in 24 hours;9,000 checks done",
+        "menu": "Full body - ₹2,400;Diabetes panel - ₹700;Thyroid - ₹450",
+        "steps": "Book a slot;We collect from your home;Report and doctor call within 24 hours",
+        "tips": "Book the earliest slot so the fast is easier;Carry your last report for comparison;Ask for the doctor call, it is included",
+    },
+    "fashion": {
+        "prod": "Hand-block cotton kurta set",
+        "price": "₹2,450;;kurta, pants and dupatta",
+        "off": "Festive season offer", "code": "FESTIVE15",
+        "proof": "Made by 14 women in Bagru", "rating": "4.7",
+        "rev": "Washed it four times and the colour has not moved. That never happens.",
+        "revwho": "Ananya, Delhi",
+        "feats": "Hand-block printed in Bagru;Pure cotton;Sizes XS to 5XL",
+        "why": "Printed by hand, so no two are identical;We pay the printers per piece, not per day;Real sizes up to 5XL",
+        "ask": "Will the colour run?",
+        "answer": "The first wash loses a little, which is normal for natural dye. Cold wash separately once and it settles.",
+        "nums": "14 artisans;Sizes XS-5XL;4.7★",
+        "menu": "Kurta set - ₹2,450;Kurta only - ₹1,350;Dupatta - ₹650",
+        "steps": "Pick your size from the chart;We stitch and ship in 5 days;Free size exchange once",
+        "tips": "Measure a kurta you already own, not yourself;Cold wash separately the first time;Size up if you like it loose",
+    },
+    "fintech": {
+        "prod": "SIP account for first-time investors",
+        "price": "₹0;;no account fee, funds charge their own expense ratio",
+        "off": "", "code": "",
+        "proof": "₹40 crore invested through us", "rating": "4.4",
+        "rev": "It explained what I was buying before it let me buy it. Nothing else did that.",
+        "revwho": "Nikhil, Chennai",
+        "feats": "SEBI-registered;Start at ₹500 a month;No commission on direct funds",
+        "why": "Direct plans only, so no commission comes out of your return;We show the fee before you invest;You can stop any month",
+        "ask": "What happens if I stop paying?",
+        "answer": "Nothing is charged and nothing is lost. The SIP pauses and what you have invested stays invested.",
+        "nums": "₹40 crore invested;SEBI reg INAXXXXXX;Start at ₹500",
+        "menu": "SIP - from ₹500/mo;Lump sum - from ₹5,000;Advisory call - ₹1,500",
+        "steps": "Finish KYC online;Pick a fund or let us suggest one;The first SIP goes out next month",
+        "tips": "Start smaller than you think and raise it;Do not check it every week;Keep six months of expenses out of this",
+    },
+    "agency": {
+        "prod": "Social media retainer for D2C brands",
+        "price": "₹45,000;;per month, 16 posts and 4 reels",
+        "off": "First-month trial rate", "code": "",
+        "proof": "11 brands, 3 years average stay", "rating": "4.6",
+        "rev": "They send the month's plan on the 25th. We have never once chased them.",
+        "revwho": "Founder, skincare brand",
+        "feats": "16 posts and 4 reels a month;One strategist, not a rotating team;Monthly report with numbers",
+        "why": "The person on your call is the person doing the work;We show the numbers even when they are bad;Month-to-month, no annual lock-in",
+        "ask": "Do you take a lock-in?",
+        "answer": "No. It is month to month, 30 days' notice either way. We would rather you stayed because it is working.",
+        "nums": "11 brands;3 years average stay;20 pieces a month",
+        "menu": "Social retainer - ₹45,000/mo;Content only - ₹25,000/mo;Strategy sprint - ₹60,000",
+        "steps": "A 30-minute call about your numbers;We send a plan and a price;Start on the 1st of the next month",
+        "tips": "Ask for the numbers from a client who left;Agree who approves, before you start;Give it three months before judging",
+    },
+    "personal_brand": {
+        "prod": "1:1 career coaching call",
+        "price": "₹3,500;;60 minutes, with notes afterwards",
+        "off": "First-call rate", "code": "",
+        "proof": "400+ calls taken", "rating": "4.9",
+        "rev": "I had the offer letter six weeks later. The CV rewrite alone was worth it.",
+        "revwho": "Shruti, product manager",
+        "feats": "60 minutes, one to one;Written notes afterwards;A follow-up message any time",
+        "why": "I have sat on the hiring side of this;You get notes, not just a nice conversation;I say no if I cannot help",
+        "ask": "Is one call really enough?",
+        "answer": "For a CV and a direction, usually yes. If it needs more I will say so on the call rather than sell you a package.",
+        "nums": "400+ calls;4.9★;Notes within 24 hours",
+        "menu": "Single call - ₹3,500;Three calls - ₹9,000;CV review only - ₹1,500",
+        "steps": "Pick a slot;Send your CV beforehand;We talk, then you get the notes",
+        "tips": "Send the CV two days early so I can read it;Come with one question, not ten;Book after an interview, not before",
+    },
+    "b2b": {
+        "prod": "CNC-machined aluminium parts",
+        "price": "₹240;;per piece at 500 units, ex-works",
+        "off": "", "code": "",
+        "proof": "Supplying 23 OEMs", "rating": "",
+        "rev": "Four years, not one rejected lot. That is the whole review.",
+        "revwho": "Purchase head, auto-component maker",
+        "feats": "±0.02mm tolerance;ISO 9001;Lots of 100 to 50,000",
+        "why": "We quote in 48 hours, not next week;Inspection report with every lot;We take the small runs other shops refuse",
+        "ask": "What is your minimum order?",
+        "answer": "100 pieces for a repeat part, 250 for a new one — the setup cost is the reason, and we will tell you what it is.",
+        "nums": "23 OEMs;±0.02mm;48-hour quotes",
+        "menu": "Machining - ₹240/pc at 500;Tooling - one-time, quoted;Inspection report - included",
+        "steps": "Send the drawing;We quote in 48 hours;Sample first, then the lot",
+        "tips": "Send a STEP file, not a PDF, for a faster quote;Tell us the tolerance that actually matters;Ask for the sample before the full lot",
+    },
+    "retail": {
+        "prod": "Family combo meal",
+        "price": "₹499;;feeds 3 to 4, 2 mains and 4 breads",
+        "off": "Weekday combo", "code": "COMBO50",
+        "proof": "7 outlets in the city", "rating": "4.4",
+        "rev": "We order this every Friday. It has never once arrived cold.",
+        "revwho": "Kavya, Kochi",
+        "feats": "Feeds 3 to 4;Veg and non-veg;Ready in 20 minutes",
+        "why": "Cooked after you order, not held under a lamp;Same price on our app as on the shelf;Seven outlets, same recipe",
+        "ask": "Do you deliver to my area?",
+        "answer": "Within 6km of any outlet. Send us your pin code and we will tell you which one is nearest.",
+        "nums": "7 outlets;Ready in 20 min;4.4★",
+        "menu": "Family combo - ₹499;Single meal - ₹179;Party pack - ₹1,299",
+        "steps": "Order on the app or call;We cook it fresh;Pick up or delivery in 30 minutes",
+        "tips": "Order by 7pm on a Friday to avoid the wait;The party pack is better value above 6 people;Pick-up saves the delivery fee",
+    },
+    "startup": {
+        "prod": "Early access to our scheduling app",
+        "price": "₹0;;free while in beta, ₹299/mo after",
+        "off": "Founding-user pricing", "code": "FOUNDER",
+        "proof": "1,200 on the waitlist", "rating": "",
+        "rev": "I stopped using three other tools in the first week. It is not finished and I do not care.",
+        "revwho": "Early user, salon owner",
+        "feats": "Free while in beta;Your data exports any time;We ship every Friday",
+        "why": "You talk to the founders, not a ticket;Founding users keep their price for life;We publish what we are building next",
+        "ask": "What happens to my price after beta?",
+        "answer": "Founding users stay at the founding price for as long as they keep the account. We will not change that later.",
+        "nums": "1,200 on the waitlist;Ships every Friday;Free in beta",
+        "menu": "Beta - free;After launch - ₹299/mo;Team - ₹899/mo",
+        "steps": "Join the waitlist;We let in a batch each week;Tell us what breaks",
+        "tips": "Tell us what is missing, we do read it;Export your data whenever you like;Join now to keep the founding price",
+    },
+}
+
+
+def for_industry(fields, industry):
+    """`fields` as given, with each example swapped for this industry's.
+
+    `fields` is studio.FACT_FIELDS - (key, maxlen, label, example). Only the example changes; the
+    keys, lengths and labels are the same for everyone, because they are what gets saved.
+    """
+    eg = EXAMPLES.get(industry or "", {})
+    out = []
+    for key, n, label, default in fields:
+        # An empty entry means "this industry has nothing better", not "show no example". Several
+        # of these were left blank - an FMCG brand usually has no discount code - and a blank
+        # overrode the fallback, so the box lost its placeholder altogether and the person was left
+        # guessing what sort of answer belonged in it.
+        pick = eg.get(key) or GENERAL.get(key) or default
+        out.append((key, n, label, pick))
+    return tuple(out)

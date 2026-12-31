@@ -352,7 +352,15 @@ html:not([data-theme=dark]) .deb-b.u{background:#d9fdd3;color:#111}html:not([dat
 }
 @media(max-width:760px){.linkbtn{min-height:34px;display:inline-flex;align-items:center;padding:4px 6px}}
 @media(max-width:760px){.grid .tile{padding:12px 14px;min-height:0}.grid .tile b{font-size:21px;line-height:1.1}.grid .tile .muted{font-size:13px}}
-.tpl-list{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+/* The gallery is grouped by tag and some groups hold a single template, which an uncapped 1fr
+   stretched to the full width of the page - one card three times the size of its neighbours,
+   with a date field a foot wide. The cap goes on the card, not the track: auto-fit counts its
+   columns from the track's MAX size, so minmax(300px,420px) quietly dropped the grid from three
+   columns to two on a desktop. auto-fit also collapses the empty tracks, so a group of two got
+   noticeably wider cards than the group of three above it; auto-fill keeps the columns, and the
+   rhythm with them. */
+.tpl-list{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));justify-items:start}
+.tpl-list>.tpl-card{max-width:460px;width:100%}
 .tpl-card .tpl-meta{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 10px;font-size:12px}
 .tpl-items{margin:8px 0 0;padding-left:0;list-style:none;font-size:13px;line-height:1.7}
 .tpl-items li{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
@@ -361,6 +369,55 @@ html:not([data-theme=dark]) .deb-b.u{background:#d9fdd3;color:#111}html:not([dat
 .tpl-day{flex:0 0 108px;color:var(--mut);font-size:12px}
 @media(max-width:760px){.tpl-day{flex-basis:92px}.tpl-card .st-row{flex-wrap:wrap}}
 .tpl-items .tpl-txt{flex:1 1 180px;min-width:0}
+
+/* Template gallery filter. Its own class, not .chip: the .chip in style.css is the calendar's
+   draggable item (display:block, cursor:grab) and inheriting it made every filter a full-width
+   block you appeared to be able to drag. Colours are tokens only, so this holds in all 30
+   palettes, light and dark; --on is the readable ink on --pri in every one of them. */
+/* Sticky, like .acct-tabs: with twenty-five templates the page is a very long scroll on a phone,
+   and a filter you have to scroll back to the top to reach is a filter nobody uses. */
+.tpl-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px;position:sticky;top:0;z-index:4;
+  padding:8px 0;background:var(--bg)}
+.tpl-tabs .tgf{font:inherit;font-size:13px;font-weight:600;cursor:pointer;background:var(--card);
+  color:var(--ink);border:var(--bw,1.5px) solid var(--out,var(--line));border-radius:999px;
+  padding:7px 14px;min-height:38px;box-shadow:var(--hard-sm,var(--shadow));transition:background .12s,color .12s}
+.tpl-tabs .tgf:hover{background:var(--pri2)}
+.tpl-tabs .tgf.on{background:var(--pri);color:var(--on,#fff);border-color:var(--pri)}
+.tpl-grp{font-size:14px;letter-spacing:.02em;color:var(--mut);margin:18px 0 8px;font-weight:700}
+.tpl-grp:first-of-type{margin-top:6px}
+@media(max-width:760px){.tpl-tabs{gap:6px}.tpl-tabs .tgf{padding:7px 11px;font-size:12px}}
+
+/* "We are on it" - the state of a launch-plan request in service mode. --pri2 is a tint of the
+   brand colour in every palette, so this stays readable in dark mode where a fixed pale fill
+   would not. The left bar does the work; no filter, no blur. */
+.ld-req-live{border-left:6px solid var(--pri);background:var(--pri2);margin:0 0 16px}
+/* The "launch plans waiting" badge in the sidebar, for platform admins only. --warn is a token
+   every palette defines, in both light and dark; a fixed amber would fail half of them. */
+.side-foot a.ql-warn{font-weight:800;color:var(--ink);background:color-mix(in srgb,var(--warn) 22%,transparent);
+  border-radius:9px;padding:5px 8px;margin-top:4px;display:block}
+
+/* The early-access bar. Tokens only, so it holds in all 30 palettes light and dark; the input
+   has to carry its own colours because a banner background is not the page background. */
+.pl-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pl-bar .pl-wish{display:flex;gap:6px;flex:1 1 260px;margin:0}
+.pl-bar .pl-wish input{flex:1 1 180px;min-width:0;font:inherit;font-size:14px;padding:7px 10px;
+  border-radius:10px;border:var(--bw,1.5px) solid var(--out,var(--line));background:var(--card);color:var(--ink)}
+.pl-bar .pl-x{margin-left:auto;background:none;border:0;color:var(--ink);opacity:.6;cursor:pointer;
+  font-size:20px;line-height:1;min-width:34px;min-height:34px;border-radius:8px}
+.pl-bar .pl-x:hover{opacity:1}
+.cs-mine{border-color:var(--pri)!important;background:var(--pri2)}
+.pb-bands{display:grid;gap:8px;margin:10px 0 14px}
+.pb-band{display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:12px;
+  border:var(--bw,1.5px) solid var(--out,var(--line));background:var(--card);cursor:pointer;min-height:44px}
+.pb-band:hover{background:var(--pri2)}
+.pb-band input{width:auto;margin:0;flex:none}
+/* The ranked bar on the admin demand page. --pri on --pri2 reads in every palette. */
+.dm-bar{background:var(--pri2);border-radius:999px;height:14px;overflow:hidden;min-width:60px}
+.dm-bar i{display:block;height:100%;background:var(--pri);border-radius:999px}
+@media(max-width:760px){.pl-bar{gap:6px}.pl-bar .pl-wish{flex-basis:100%}}
+.ld-form textarea{width:100%;font:inherit;padding:9px 10px;border-radius:10px;
+  border:var(--bw,1.5px) solid var(--out,var(--line));background:var(--bg2,var(--card));color:var(--ink)}
+.ld-form label>textarea{margin-top:4px}
 
 .chk{list-style:none;margin:8px 0 0;padding:0;line-height:1.7;font-size:14px}
 .chk li.ok b{color:var(--ok,#19a974)}.chk li.todo b{color:var(--warn,#e8a33d)}
@@ -640,6 +697,9 @@ table.mini th.num,table.mini td.num{text-align:right;font-variant-numeric:tabula
 .ld-gaps{border-left:4px solid var(--warn)}
 .ld-gaps p{margin:6px 0 0;color:var(--mut);font-size:13.5px}
 .tag-gap{background:var(--warn);color:var(--on,#fff);border-color:var(--warn)}
+/* A piece that landed on a festival and was written for it. --ok/--on is the pairing the palette
+   already guarantees, the same one the tag-gap chip above leans on. */
+.tag-fest{background:var(--ok);color:var(--on,#fff);border-color:var(--ok);font-weight:700}
 
 /* ---------- the small modern things, app-wide ---------- */
 
@@ -663,3 +723,41 @@ p,.muted,li{text-wrap:pretty}
    moves someone to an annual plan was the smallest thing on the page, and on a phone it is
    the hardest to hit. A checkbox does not inherit a size from anything, so it is set here. */
 #yrToggle{width:24px;height:24px;min-width:24px;min-height:24px;accent-color:var(--pri);cursor:pointer}
+
+/* Where a saved deck goes. Four lines, each naming one place and what lands there, because "add to
+   calendar" was the only thing the button ever said and the other three places had to be filled by hand.
+   The calendar box is checked and disabled: the deck IS a calendar of posts, so there is no deck to save
+   without it, and showing it greyed is honest about that rather than hiding the row. */
+.ld-send{border:2px solid var(--line);border-radius:14px;padding:12px 14px;margin:14px 0 0}
+.ld-send legend{font-weight:800;font-size:13px;padding:0 6px;color:var(--mut)}
+.ld-send label{display:flex;align-items:flex-start;gap:10px;padding:5px 0;cursor:pointer;line-height:1.45}
+.ld-send label:has(input:disabled){cursor:default;opacity:.75}
+.ld-send label input{width:20px;height:20px;min-width:20px;margin:1px 0 0;accent-color:var(--pri);cursor:inherit;flex:none}
+.ld-send b{font-weight:800}
+.ld-went{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 4px}
+@media(max-width:560px){.ld-send label{font-size:14px}.ld-went .btn{flex:1 1 auto;text-align:center}}
+
+/* The "Next post: … · Christmas in 5 days (ideas)" line under the dashboard heading. Its links were
+   painted in the palette's own primary, which on a dark page measured 2.08:1 for "(ideas)" - present in
+   the markup and all but unreadable on screen. The contrast sweep could not see it, because the body
+   behind it is a gradient and that pass reports gradients as unmeasurable rather than guessing. So this
+   takes the same way out as the calendar's "+": the page's own ink, underlined so it still reads as a
+   link. Ink against the page is the one pairing every palette has to get right. */
+.flow-sub a{color:var(--ink);text-decoration:underline;text-underline-offset:2px;text-decoration-thickness:1.5px;font-weight:700}
+.flow-sub a:hover,.flow-sub a:focus-visible{color:var(--pri);text-decoration-thickness:2.5px}
+
+
+/* The printed / shared launch plan. It leans on the .prt classes the calendar's print page already
+   uses, so it inherits a layout that has been through the contrast sweep; these are the parts a
+   plan has and a calendar does not - the caption under each post, and its hashtags. */
+.prt-cap{white-space:pre-wrap;margin:4px 0 2px 22px;font-size:14px;line-height:1.5}
+.prt-tags{margin-left:22px;font-size:12px}
+.prt-foot{margin-top:24px;font-size:12px}
+.prt h2{margin:22px 0 8px;font-size:17px}
+@media print{.noprint{display:none!important}.prt-cap{font-size:12px}}
+
+/* The caption language choice on the deck page. Two radios, not a dropdown: there are two options
+   and a dropdown would hide the fact that Hinglish exists at all. */
+.ld-lang{align-items:center;gap:14px;margin-bottom:4px}
+.ld-lang label{display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:700}
+.ld-lang input{width:18px;height:18px;min-width:18px;margin:0;accent-color:var(--pri);cursor:pointer}

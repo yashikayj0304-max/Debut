@@ -1,23 +1,67 @@
 {% extends "base.html" %}{% from "_bold.html" import line %}{% block body %}{{ line('ai' if tasks_on else 'ai_off') }}
-{% if tasks_on %}<div class="head"><h1>🤖 AI Marketing Studio</h1></div>{% else %}<div class="head"><h1>📡 Research &amp; ideas</h1></div>{% endif %}
+{% if tasks_on %}<div class="head"><h1>🤖 AI Marketing Studio</h1></div>{% elif service %}<div class="head"><h1>✍️ Written for you</h1></div>{% else %}<div class="head"><h1>📡 Research &amp; ideas</h1></div>{% endif %}
 {# When the writing tasks are switched off, this page must not show a form that cannot run, and
    must not blame a missing key: the key may well be set. Nearly everything this page used to write
    was the same answer for everybody in an industry — market research, trends, a festival calendar,
    buyer personas — so it is written once a week by a person and published instead. That is a
    better answer, and the page should say so and point at where it now lives. #}
-{% if not tasks_on %}<div class="card bold-note">
+{% if service %}
+{# Service mode. The five things that used to be generated here are written by a person now, into
+   the same queue as the launch plan, with the same promise. No credits, no generate button. #}
+<div class="card bold-note">
+  <b>Written by a person, for your business.</b>
+  <p class="muted">The research, the market news and the content calendars are written and checked by the Debut team each week and published to every business in your industry — free, nothing to wait for. The five below are about <i>your</i> business, so we write those for you one at a time. <b>Each one is with you {{ sla }}.</b></p>
+  <p><a class="btn" href="{{ url_for('pulse_page') }}">📡 This week's news and research</a>
+     <a class="btn ghost" href="{{ url_for('ideas') }}">💡 Idea Bank</a>
+     <a class="btn ghost" href="{{ url_for('studio.launch_deck') }}">🚀 Get a launch plan</a></p>
+</div>
+{% if not paid %}<div class="card ld-lock"><b>🔒 These are on paid plans.</b> This week's research and the ready-made plans are free on every plan. <a class="btn sm" href="{{ url_for('billing.billing') }}">See the plans</a></div>{% endif %}
+<div class="tpl-list">
+{% for k, label in svc_tasks %}
+{% set open_one = (mine | selectattr('kind', 'equalto', k) | rejectattr('status', 'equalto', 'done') | list | first) %}
+<div class="card tpl-card">
+  <b>{{ label }}</b>
+  {% if open_one %}
+    <p class="muted" style="margin:6px 0 0">✍️ We are on it: “{{ open_one.name }}”. {% if open_one.status == 'working' %}Someone is writing it now.{% else %}With you {{ sla }}.{% endif %}</p>
+  {% elif demo %}
+    <p class="muted" style="margin:6px 0 0">Not in the read-only demo.</p>
+  {% elif canwrite and paid %}
+  <form method="post" action="{{ url_for('studio.ai_request') }}" class="stack" style="margin-top:8px">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="kind" value="{{ k }}">
+    <label>What is it about?<input name="name" maxlength="80" required placeholder="e.g. Glow Serum, Pune market"></label>
+    <label>Who is it for?<input name="audience" maxlength="120" placeholder="e.g. women 25–40 who already buy skincare online"></label>
+    <label>Anything we should know?<textarea name="extra" rows="2" maxlength="600" placeholder="What's not working, what you've tried, any numbers you have."></textarea></label>
+    <label>Best number to reach you<input name="contact" maxlength="60" placeholder="WhatsApp number or email"></label>
+    <button class="btn">Ask us for this</button>
+  </form>
+  {% else %}<p class="muted" style="margin:6px 0 0">Ask an owner or manager on your team.</p>{% endif %}
+</div>
+{% endfor %}
+</div>
+{% if mine %}
+<h2 class="tpl-h" style="margin-top:22px">What you have asked us for</h2>
+<div class="card" style="overflow-x:auto"><table><thead><tr><th>What</th><th>About</th><th>Asked</th><th>Where it is</th></tr></thead><tbody>
+{% for r in mine %}<tr><td>{{ r.kind }}</td><td>{{ r.name }}</td><td>{{ r.created_at|string|truncate(10, true, '') }}</td>
+<td>{% if r.status == 'done' %}<span class="pill">Delivered</span>{% elif r.status == 'working' %}<span class="pill">Being written</span>{% else %}<span class="pill">With us</span>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+{% endif %}
+<p class="muted" style="font-size:13px;margin-top:14px">🔒 Only what you type here is sent to us. Nothing is posted anywhere, and nothing is published without you approving it.</p>
+{% elif not tasks_on %}<div class="card bold-note">
   <b>Written for you every week, not by a robot every time you ask.</b>
   <p class="muted">The research, the market news and the content calendars that used to be generated here are now written and checked by the Debut team each week, and published to every business in your industry. Nothing to spend, nothing to wait for.</p>
   <p><a class="btn" href="{{ url_for('pulse_page') }}">📡 This week's news and research</a>
      <a class="btn ghost" href="{{ url_for('ideas') }}">💡 Idea Bank</a>
      <a class="btn ghost" href="{{ url_for('templates_gallery') }}">🧩 Templates</a></p>
-  <p class="muted">Still written for your own brand, on demand: <a href="{{ url_for('studio.launch_deck') }}">the Launch Deck</a>.</p>
+  {# "On demand" is only true in auto mode. In service mode a person writes it, so saying the
+     machine does it on demand sets the wrong expectation on the one page about what is automated. #}
+  <p class="muted">{% if C.DECK_SERVICE %}Still written for your own brand, by a person: <a href="{{ url_for('studio.launch_deck') }}">your launch plan</a>, built for you {{ C.DECK_SLA }}.{% else %}Still written for your own brand, on demand: <a href="{{ url_for('studio.launch_deck') }}">the Launch Deck</a>.{% endif %}</p>
   <p class="muted" style="font-size:13px">🔒 Nothing on this page sends your business anywhere, and nothing here is ever posted for you. The weekly research is written for your industry, not from your account.</p>
 </div>
 {% else %}
 {# No "add the AI key" warning here: this branch only renders when the key is set and the tasks are
    switched on, so such a warning could never be true and used to be dead code. #}
-<p class="muted">AI credits this month: <b id="cred">{{ used }} / {{ limit }}</b>. Most tasks cost 1 credit; the bigger ones (GTM plan, reports, problem assessment) cost 2.</p>
+<p class="muted">AI credits this month: <b id="cred">{{ used }} / {{ limit }}</b>. Most tasks cost 1 credit; the bigger ones (launch plan, reports, problem assessment) cost 2.</p>
 <p class="muted">Generate strategy, copy, briefs and reports for your own brand. Outputs are drafts — review before publishing.</p>
 {% if weekly %}<p class="muted">Market research, trends, the news brief, festival calendars, personas and KPI frameworks are not here: Debut writes those for your whole industry every week and they are free on every plan — <a href="{{ url_for('pulse_page') }}">read this week's</a>.</p>{% endif %}
 <div class="two"><div class="card">
@@ -32,7 +76,7 @@
 <label>Tone<input id="tone" placeholder="e.g. playful, premium, warm"></label>
 <label>Extra instructions<textarea id="extra" rows="3" placeholder="For problem assessment: describe the situation — what's not working, what you've tried, any numbers you have. For anything: constraints, budget, must-include points."></textarea></label>
 {% if web %}<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="research" style="width:auto"> Use live web research for this task (+{{ extra }} credits): searches the web now and lists its sources</label>{% endif %}
-<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="use_plan" checked style="width:auto"> Use my latest GTM Plan, Brand Kit and Personas as context</label>
+<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="use_plan" checked style="width:auto"> Use my latest Launch Plan, Brand Kit and Personas as context</label>
 <p class="muted" style="font-size:13px;margin:6px 0">🔒 Only what you type here (and your plan and brand notes, if ticked) is sent to the AI to write the draft. Nothing is posted anywhere. Always read drafts before you use them.</p><button class="btn" id="go" onclick="run()">Generate</button> <span class="muted" id="crl">{{ limit - used }} of {{ limit }} credits left</span> <span id="st" class="muted"></span></div>
 <div><div class="out" id="out">Output appears here.</div><div id="srcs" class="muted" style="margin-top:8px"></div><p><button class="btn ghost" onclick="copyTxt(out.innerText,this)">Copy</button>
 <button class="btn ghost" onclick="save()">Save to Content Library</button> <button class="btn" id="imp" style="display:none" onclick="imp()">Import into Calendar</button></p></div></div>

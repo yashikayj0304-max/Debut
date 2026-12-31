@@ -1,0 +1,61 @@
+{% extends "base.html" %}{% block body %}<div class="head"><h1>🚀 Launch plan queue</h1><a class="btn ghost" href="{{ url_for('admin.index') }}">← Admin</a></div>
+{% if not service %}<div class="card"><b>Service mode is off.</b> The Launch Deck is building plans on the spot right now, so nothing new will arrive here. Set <code>LAUNCH_DECK_MODE=service</code> to turn the request form back on. Anything already in the queue is below.</div>{% endif %}
+
+<div class="grid" style="margin-bottom:14px">
+  <div class="tile"><span class="muted">Waiting on you</span><b>{{ n_waiting }}</b></div>
+  <div class="tile"><span class="muted">Asked but not paid</span><b>{{ unpaid|length }}</b></div>
+  <div class="tile"><span class="muted">Taken so far</span><b>₹{{ earned }}</b></div>
+  <div class="tile"><span class="muted">Unpaid, if they all pay</span><b>₹{{ owed }}</b></div>
+</div>
+<p class="muted">{% if n_waiting %}The promise on the form is “{{ sla }}”, and the oldest is at the top.{% else %}Nothing paid for is waiting.{% endif %}</p>
+
+{% macro card(r, work) %}
+<div class="card" style="{{ 'opacity:.55' if r['status'] == 'done' }}">
+  <div><span class="badge">{{ r['status'] }}</span> <span class="badge">{{ r['kind'] or 'deck' }}</span>
+    {% if r['amount'] %}<span class="badge">₹{{ r['amount'] }}{{ ' paid' if r['paid'] else ' unpaid' }}</span>{% endif %}
+    <b>{{ r['name'] }}</b>
+    <span class="tag">{{ r['wname'] }} ({{ r['plan'] }}) · {{ r['industry'] or 'general' }} · asked {{ r['created_at']|string|truncate(16, True, '') }}{% if r['done_at'] %} · done {{ r['done_at'] }}{% endif %}</span></div>
+  <div class="tag" style="margin-top:4px">{{ r['uname'] or '' }} {{ r['email'] }}{% if r['contact'] %} · reach on <b>{{ r['contact'] }}</b>{% endif %}</div>
+  <div style="margin:8px 0">
+    {% if r['one_line'] %}<div>{{ r['one_line'] }}</div>{% endif %}
+    <div class="tag">Launch day {{ r['launch_date'] or 'not given' }} · {{ r['channel'] or 'Instagram' }}</div>
+    {% if r['notes'] %}<div style="white-space:pre-wrap;margin-top:6px">{{ r['notes'] }}</div>{% endif %}
+  </div>
+  <div class="st-row">
+    {# Building it happens inside their own workspace, with the same deck builder the customer
+       used to have: open the workspace first, then the builder. #}
+    <form method="post" action="{{ url_for('admin.support', wid=r['workspace_id']) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn ghost sm">Open their workspace</button>
+    </form>
+    {% if work %}<a class="btn ghost sm" href="{{ url_for('studio.launch_deck', build=1) }}">Open the builder</a>{% endif %}
+    {% for s, label in [('working', 'Started'), ('done', 'Delivered'), ('new', 'Back to waiting')] %}
+      {% if r['status'] != s %}
+      <form method="post" action="{{ url_for('admin.deck_queue_status', rid=r['id']) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="status" value="{{ s }}">
+        <button class="btn ghost sm">{{ label }}</button>
+      </form>
+      {% endif %}
+    {% endfor %}
+    {% if r['pay_link'] and not r['paid'] %}<a class="btn ghost sm" href="{{ r['pay_link'] }}">Their payment link</a>{% endif %}
+    {% if r['plan_id'] %}<span class="tag">Plan #{{ r['plan_id'] }} delivered</span>
+    {% elif r['status'] == 'done' %}<span class="tag">Marked done, but no plan found in their workspace</span>{% endif %}
+  </div>
+</div>
+{% endmacro %}
+
+<h2 class="tpl-h">Paid, waiting on you</h2>
+{% for r in waiting %}{{ card(r, true) }}{% else %}<p class="muted">Nothing waiting.</p>{% endfor %}
+
+{% if unpaid %}
+<h2 class="tpl-h" style="margin-top:22px">Asked, but not paid for</h2>
+<p class="muted">Don't build these yet{% if price %} — {{ price }} rupees each{% endif %}. They are here so you can see demand, and chase anyone worth chasing.</p>
+{% for r in unpaid %}{{ card(r, false) }}{% endfor %}
+{% endif %}
+
+{% if done %}
+<h2 class="tpl-h" style="margin-top:22px">Delivered</h2>
+{% for r in done %}{{ card(r, false) }}{% endfor %}
+{% endif %}
+{% endblock %}

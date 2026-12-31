@@ -3,7 +3,7 @@ import datetime as dt
 import re
 import pytest
 from werkzeug.security import generate_password_hash
-from conftest import dbq, dbx, signup, wid_of
+from conftest import days_ago, days_ahead, dbq, dbx, signup, wid_of
 import config as C
 import services as S
 
@@ -169,6 +169,25 @@ def test_round4_two_tabs_opening_at_once_top_up_only_once(app):
     [t.join() for t in ts]
     assert all(s == 200 for s in out)
     assert dbq(app, "SELECT COUNT(*) c FROM audit_log WHERE workspace_id=? AND action='auto_topup'", (w,), one=True)["c"] == 1
+
+
+def test_only_one_top_up_claim_can_exist_per_workspace_and_day(app):
+    """The primary key on topup_claims IS the mechanism, so test it rather than trusting that
+    six threads happen to collide.
+
+    The test above is a race, and a race only fails when the scheduler cooperates: the previous
+    INSERT ... WHERE NOT EXISTS was not atomic on Postgres, yet failed only about one run in ten
+    there and never on SQLite. This one fails every single time if the key is dropped.
+    """
+    from db import ex, q
+    with app.app_context():
+        row = ("INSERT INTO topup_claims (workspace_id, bucket, created_at) VALUES (?,?,?) "
+               "ON CONFLICT DO NOTHING")
+        assert ex(row, (4242, "2026-12-31", "2026-12-31 10:00:00")) == 1      # first wins
+        assert ex(row, (4242, "2026-12-31", "2026-12-31 10:00:01")) == 0      # second is refused
+        assert ex(row, (4242, "2027-01-03", "2027-01-03 10:00:00")) == 1      # a later day is free
+        assert ex(row, (4343, "2026-12-31", "2026-12-31 10:00:00")) == 1      # another workspace too
+        assert q("SELECT COUNT(*) c FROM topup_claims WHERE workspace_id=4242", one=True)["c"] == 2
 
 
 def test_round4_double_taps_are_harmless(app):
@@ -700,7 +719,8 @@ def test_publishing_page_warns_when_server_is_not_set_up(app):
 
 def test_repeat_a_post_moves_it_forward(app):
     o = signup(app, "rep1@x.com")
-    o.post("/m/content_items/save", data=dict(title="Diwali offer", copy="x", publish_date="2026-11-10"),
+    base = days_ago(3)
+    o.post("/m/content_items/save", data=dict(title="Diwali offer", copy="x", publish_date=base),
            follow_redirects=True)
     with app.app_context():
         from db import q
@@ -711,7 +731,28 @@ def test_repeat_a_post_moves_it_forward(app):
     with app.app_context():
         from db import q
         rows = q("SELECT publish_date, status FROM content_items WHERE title='Diwali offer' ORDER BY id")
-    assert len(rows) == 2 and rows[1]["publish_date"] == "2027-11-10" and rows[1]["status"] == "Idea"
+    # The rule, not a date: one step forward from the original. Both ends used to be written out,
+    # so the test described November 2026 rather than what the feature does.
+    import views as V
+    step = V.REPEAT_WHEN["year"]
+    want = (dt.date.fromisoformat(base) + dt.timedelta(days=step)).isoformat()
+    assert len(rows) == 2 and rows[1]["publish_date"] == want and rows[1]["status"] == "Idea"
+
+
+def test_repeating_something_long_past_still_lands_in_the_future(app):
+    """The loop in m_repeat exists for this, and nothing was checking it."""
+    o = signup(app, "rep2@x.com")
+    o.post("/m/content_items/save", data=dict(title="Old offer", copy="x", publish_date=days_ago(900)),
+           follow_redirects=True)
+    with app.app_context():
+        from db import q
+        cid = q("SELECT id FROM content_items WHERE title='Old offer'")[0]["id"]
+    o.post(f"/m/content_items/{cid}/repeat", data=dict(when="year"), follow_redirects=True)
+    with app.app_context():
+        from db import q
+        rows = q("SELECT publish_date FROM content_items WHERE title='Old offer' ORDER BY id")
+    assert len(rows) == 2
+    assert rows[1]["publish_date"] > S.today().isoformat(), "a copy of a two-year-old post landed in the past"
 
 
 def test_fill_gives_the_number_asked_for_even_on_a_thin_industry(app):
@@ -740,7 +781,14 @@ def test_fill_my_calendar_spreads_ideas_and_never_repeats_one(app):
     assert len({r["publish_date"] for r in rows}) == 8               # spread out, not all on one day
     import datetime as dt
     assert all(dt.date.fromisoformat(r["publish_date"]).weekday() != 6 for r in rows)   # Sundays left free
-    o.post("/ideas/fill", data=dict(n="20", per_week="3"), follow_redirects=True)      # use up the rest
+    # Drain the pool rather than assuming its size. This used to be a single extra fill, and adding
+    # festivals to the calendar - which adds ideas - broke the test without anything being wrong.
+    for _ in range(12):
+        drained = "already on your calendar" in o.post(
+            "/ideas/fill", data=dict(n="20", per_week="3"), follow_redirects=True).data.decode()
+        if drained:
+            break
+    assert drained, "the pool never ran dry, so the message was never reached"
     again = o.post("/ideas/fill", data=dict(n="20", per_week="3"), follow_redirects=True)
     assert "already on your calendar" in again.data.decode()
     with app.app_context():
@@ -824,6 +872,43 @@ def test_every_template_builds_without_error(app):
         assert r.status_code == 200, p["key"]
         assert "on your calendar" in r.data.decode() or "record limit" in r.data.decode(), p["key"]
     assert o.post("/templates/use/not-a-template", data=dict(date="2026-12-01")).status_code == 404
+
+
+def test_no_template_can_be_hidden_by_its_tag(app):
+    """The gallery groups by tag. A template with a tag nobody listed in TAG_ORDER must still show
+    - otherwise adding one makes it disappear, and nothing anywhere says so."""
+    import playbooks as P
+    groups = P.grouped()
+    assert sum(len(rows) for _t, rows in groups) == len(P.PLAYBOOKS)
+    assert {p["key"] for _t, rows in groups for p in rows} == {p["key"] for p in P.PLAYBOOKS}
+    assert all(rows for _t, rows in groups)                      # no empty headings
+    made_up = dict(P.PLAYBOOKS[0], key="zz", tag="Brand New Tag")
+    assert any(t == "Brand New Tag" for t, _r in P.grouped(P.PLAYBOOKS + [made_up]))
+
+
+def test_every_festival_template_is_there_and_is_its_own_plan(app):
+    """Twenty-five near-identical runs would be worse than eight. Each must differ in shape, and
+    every post must name a channel and format the calendar actually has."""
+    import playbooks as P
+    import modules as MOD
+    keys = {p["key"] for p in P.PLAYBOOKS}
+    for want in ("christmas", "newyear", "independence", "republic", "holi", "rakhi", "eid",
+                 "navratri", "ganesh", "sankranti", "onam", "valentine", "mothersday",
+                 "womensday", "wedding", "eoss", "monsoon"):
+        assert want in keys, want
+    shapes = set()
+    for p in P.PLAYBOOKS:
+        posts, tasks, span = P.summary(p)
+        assert posts and tasks, p["key"]                         # a plan with no task is a feed
+        assert p["anchor"] and p["desc"] and p["icon"], p["key"]
+        for off, kind, title, ch, fmt in p["items"]:
+            assert kind in ("post", "task"), p["key"]
+            if kind == "post":
+                assert ch in MOD.CHANNELS and fmt in MOD.FORMATS, (p["key"], ch, fmt)
+            else:
+                assert not ch and not fmt, p["key"]
+        shapes.add((posts, tasks, span))
+    assert len(shapes) >= len(P.PLAYBOOKS) * 0.7, "too many templates are the same run reskinned"
 
 
 def test_a_template_needs_a_date_and_a_role(app):
@@ -1048,15 +1133,18 @@ def test_review_link_qr_and_counting(app):
 
 def test_printable_month(app):
     o = signup(app, "prt@x.com")
-    o.post("/m/content_items/save", data=dict(title="Festive post", publish_date="2026-11-20",
+    o.post("/m/content_items/save", data=dict(title="Festive post", publish_date=days_ahead(7),
                                               channel="Instagram"), follow_redirects=True)
-    o.post("/m/tasks/save", data=dict(title="Shoot reel", status="To do", due_date="2026-11-21"),
+    o.post("/m/tasks/save", data=dict(title="Shoot reel", status="To do", due_date=days_ahead(8)),
            follow_redirects=True)
-    p = o.get("/calendar/print?y=2026&m=11").data.decode()
+    # The month to print is the month the seeded items are in, which moves with the clock; this
+    # asked for November 2026 and so printed an empty month once the clock passed it.
+    _d = dt.date.fromisoformat(days_ahead(7))
+    p = o.get(f"/calendar/print?y={_d.year}&m={_d.month}").data.decode()
     assert "Festive post" in p and "Shoot reel" in p and "To do this month" in p
     import re
     link = re.search(r"/calendar/print\?[^\"]*", o.get("/calendar").data.decode()).group(0).replace("&amp;", "&")
-    assert "y=2026" in link and "m=" in link and "m=&" not in link and not link.endswith("m=")
+    assert f"y={S.today().year}" in link and "m=" in link and "m=&" not in link and not link.endswith("m=")
     assert o.get(link).status_code == 200                      # the link on the calendar must actually work
     assert o.get("/calendar/print?y=&m=").status_code == 200    # blank params fall back to this month
     assert o.get("/calendar/print?y=2026&m=77").status_code == 400
@@ -1160,7 +1248,7 @@ def test_a_page_belongs_to_one_section_and_does_not_repeat_its_name(app):
     o = signup(app, "nav1@x.com")
     o.post("/account/focus", data=dict(all="1"))
     hub_of = lambda p: (re.search(r'<nav class="hubtabs" data-hub="([^"]+)"', o.get(p).data.decode()) or [None, None])[1]
-    assert hub_of("/m/gtm_plans") == "plan"        # Launch Plans lives in Launch playbook
+    assert hub_of("/m/gtm_plans") == "plan"        # Launch Plans lives in Launch deck & plan
     assert hub_of("/campaigns") == "tasks"
     assert hub_of("/m/leads") == "sales"
     for p in ("/m/leads", "/calendar", "/m/tasks"):
@@ -1378,7 +1466,7 @@ def test_new_accounts_keep_the_three_starting_sections(app):
     o = signup(app, "mt2@x.com")
     o.post("/account/focus", data={"hub": ["content", "tasks", "plan"]}, follow_redirects=True)
     assert re.findall(r'data-label="([^"]+)"', _sidebar(o)) == [
-        "Content &amp; Calendar", "Tasks &amp; Campaigns", "Launch playbook"]
+        "Content &amp; Calendar", "Tasks &amp; Campaigns", "Launch deck &amp; plan"]
 
 
 def test_colour_tokens_have_no_typos(app):

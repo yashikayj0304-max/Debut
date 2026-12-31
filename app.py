@@ -28,7 +28,7 @@ class SafeInt(IntegerConverter):
         super().__init__(map, **kw)
 
 MARKETING = {"features", "templates_gallery", "pricing", "terms", "privacy", "data_deletion", "contact", "refunds", "changelog", "about", "channels_page"}
-PUBLIC = {"media", "bio.public", "bio.go", "bio.qr", "bio.review_go", "bio.review_qr", "data_deletion", "cron_morning", "cron_evening", "auth.demo_exit", "about", "channels_page", "healthz", "agency_enquiry", "templates_gallery", "features", "demo", "changelog", "survey.public", "survey.submit", "board_public", "board_public_img", "landing", "pricing", "terms", "privacy", "health", "robots", "static", "auth.login", "auth.login_2fa", "auth.login_pin", "auth.signup", "auth.forgot", "auth.reset",
+PUBLIC = {"media", "bio.public", "bio.go", "bio.qr", "bio.review_go", "bio.review_qr", "data_deletion", "cron_morning", "cron_evening", "auth.demo_exit", "about", "channels_page", "healthz", "agency_enquiry", "templates_gallery", "features", "demo", "changelog", "survey.public", "survey.submit", "board_public", "board_public_img", "studio.plan_public", "landing", "pricing", "terms", "privacy", "health", "robots", "static", "auth.login", "auth.login_2fa", "auth.login_pin", "auth.signup", "auth.forgot", "auth.reset",
           "auth.verify", "auth.invite", "apply_form", "billing.webhook", "ics_feed", "lead_form", "lead_hook", "report_public", "manifest", "service_worker", "offline", "unsubscribe", "contact", "refunds", "sitemap", "manual"}
 VIEWER_WRITE_OK = {"deb.set_tone", "tm.send", "tm.send_channel", "tm.channel", "tm.new_channel", "tm.react", "tm.pin", "tm.delete_msg", "tm.share", "tm.cancel", "tm.access_request", "auth.logout", "auth.switch_ws", "admin.exit_support", "admin.support", "ws.account_profile", "ws.account_password", "ws.account_verify",
                    "ws.twofa_enable", "ws.twofa_disable", "ws.account_digest", "comment_add", "comment_delete", "notifications_read", "feedback", "ws.onboarded"}
@@ -202,7 +202,7 @@ def create_app(config=None, init=True, database_url=None):
             if pick:
                 g.ws = q("SELECT * FROM workspaces WHERE id=?", (pick["wid"],), one=True)
                 g.role, g.plan_key = pick["role"], S.plan_key(g.ws)
-                g.plan = C.PLANS[g.plan_key]
+                g.plan = S.plan_of(g.ws)
                 session["ws"] = pick["wid"]
             sup = session.get("support_ws")
             if sup and S.is_platform_admin(g.user):      # platform owner's read-only support view of any workspace
@@ -210,7 +210,7 @@ def create_app(config=None, init=True, database_url=None):
                 if ws:
                     g.ws, g.role, g.support = ws, "viewer", True
                     g.plan_key = S.plan_key(ws)
-                    g.plan = C.PLANS[g.plan_key]
+                    g.plan = S.plan_of(g.ws)
         ep = request.endpoint
         if C.MAINTENANCE and ep not in ("health", "billing.webhook", "manifest", "service_worker", "auth.login", "auth.login_2fa", "auth.login_pin", "auth.logout") and not S.is_platform_admin(g.user):
             return render_template("error.html", code=503, msg=f"{C.APP_NAME} is being updated and will be back in a few minutes. Your data is safe.", bare=True), 503
@@ -376,10 +376,21 @@ def create_app(config=None, init=True, database_url=None):
                     pass
             d["is_admin"] = S.is_platform_admin(g.user)
             d["admin_needs_2fa"] = bool(g.user["email_verified"]) and g.user["email"] in C.ADMIN_EMAILS and not d["is_admin"]
+            # How many paid launch plans are waiting, for the sidebar badge. Only queried for the
+            # handful of platform admins, never for a customer, and never allowed to break a page.
+            d["deck_waiting"] = 0
+            if d["is_admin"]:
+                try:
+                    from db import q as _q
+                    d["deck_waiting"] = _q("SELECT COUNT(*) c FROM deck_requests WHERE status IN ('new','working')",
+                                           one=True)["c"]
+                except Exception:
+                    pass
             d["on_free"] = g.plan_key == "free"
             d["lapsed"] = g.plan_key == "free" and g.ws["plan"] != "free"
             groups = OrderedDict([("Strategy", []), ("Content", []), ("Campaigns", []), ("Promotions & Events", []), ("Content Ops", []), ("Growth", []), ("Intelligence", [])])
-            special = {"Strategy": [("Launch deck", "studio.launch_deck", "🎁")], "Content": [("Calendar", "calendar_view", "📅"), ("Create studio", "studio.studio", "🎬"), ("Instagram grid", "studio.grid", "🧩"), ("Get leads from Instagram", "bio.edit", "🔗"), ("Mood Boards", "moodboards", "🖼️"), ("Idea Bank", "ideas", "💡")],
+            special = {"Strategy": [("Get a launch plan" if C.DECK_SERVICE else "Launch deck", "studio.launch_deck",
+                                     "🚀" if C.DECK_SERVICE else "🎁")], "Content": [("Calendar", "calendar_view", "📅"), ("Create studio", "studio.studio", "🎬"), ("Instagram grid", "studio.grid", "🧩"), ("Get leads from Instagram", "bio.edit", "🔗"), ("Mood Boards", "moodboards", "🖼️"), ("Idea Bank", "ideas", "💡")],
                        "Campaigns": [("Discover Influencers", "discover", "🔭"), ("Trackable links (UTM)", "utm", "🏷️")],
                        "Content Ops": [("Ops Dashboard", "content_ops", "📊")], "Growth": [("Analytics", "analytics", "📈")],
                        "Intelligence": [("Live news (Market Pulse)", "pulse_page", "📡"), ("AI Studio", "ai_studio", "🤖")]}

@@ -20,6 +20,44 @@ def _rzp(method, path, **kw):
     return r.json()
 
 
+def deck_payment_link(req_id, rupees, label, email="", phone=""):
+    """A Razorpay payment link for one launch-plan request. Returns (short_url, link_id).
+
+    Returns ("", "") when this server is not set up to take money - demo mode, or no keys. The
+    caller records the request as unpaid and says so on the page; nothing is ever charged on a
+    server that has not been deliberately switched to live billing.
+    """
+    if C.BILLING_MODE != "razorpay" or not (C.RAZORPAY_KEY_ID and C.RAZORPAY_KEY_SECRET):
+        return "", ""
+    body = {
+        "amount": int(rupees) * 100,                 # Razorpay counts paise
+        "currency": "INR",
+        "accept_partial": False,
+        "description": label[:255],
+        "reference_id": f"deck-{req_id}",            # unique per request; Razorpay rejects a repeat
+        "notify": {"sms": bool(phone), "email": bool(email)},
+        "reminder_enable": True,
+        "notes": {"deck_request": str(req_id)},      # comes back on the webhook
+        "callback_url": S.app_url() + "/launch-deck",
+        "callback_method": "get",
+    }
+    who = {}
+    if email:
+        who["email"] = email[:120]
+    if phone:
+        who["contact"] = phone[:20]
+    if who:
+        body["customer"] = who
+    try:
+        r = _rzp("POST", "/payment_links", json=body)
+        return r.get("short_url", ""), r.get("id", "")
+    except Exception:
+        # A gateway that is down must not lose the request. The caller keeps it as unpaid with no
+        # link, and the queue shows it so somebody can chase it by hand.
+        S.log.exception("deck payment link failed")
+        return "", ""
+
+
 def _hmac(secret, msg):
     return hmac.new(secret.encode(), msg if isinstance(msg, bytes) else msg.encode(), hashlib.sha256).hexdigest()
 
@@ -35,10 +73,36 @@ def _ts_date(ts):
 @S.roles("owner", "admin")
 def billing():
     ws = g.ws
+    # Nothing is for sale in the prelaunch edition, so a page of plan cards with Subscribe buttons
+    # would be a lie. It asks the pricing question instead, which is the thing worth learning.
+    if C.PRELAUNCH:
+        mine = q("SELECT message FROM feedback WHERE workspace_id=? AND kind='price' "
+                 "ORDER BY id DESC LIMIT 1", (ws["id"],), one=True)
+        return render_template("billing_prelaunch.html", said=(mine or {}).get("message", ""),
+                               bands=C.PRICE_BANDS)
     seats = S.seats_used(ws["id"])
     return render_template("billing.html", plans=C.PLANS, mode=C.BILLING_MODE, key_id=C.RAZORPAY_KEY_ID, seats=seats, clients=S.clients_used(ws["id"]),
                            used=S.credits_used(ws["id"]), records=S.record_count(ws["id"]),
                            configured={k: bool(os.environ.get(C.PLANS[k].get("rzp_env", ""), "")) for k in C.PAID_PLANS})
+
+
+@bp.route("/billing/worth", methods=["POST"])
+def worth():
+    """What they would pay. One answer per workspace, replaceable — a second thought is usually
+    the more honest one, and keeping both would double-count the same person."""
+    if not C.PRELAUNCH:
+        abort(404)
+    band = (request.form.get("band") or "").strip()
+    if band not in C.PRICE_BANDS:
+        flash("Pick one of the options and we will note it.")
+        return redirect(url_for("billing.billing"))
+    why = S.clean_text(request.form.get("why"), 600)
+    ex("DELETE FROM feedback WHERE workspace_id=? AND kind='price'", (g.ws["id"],))
+    ins("feedback", dict(workspace_id=g.ws["id"], user_id=g.user["id"], kind="price",
+                         page=band, message=(band + (" — " + why if why else ""))))
+    S.audit("price_said", band)
+    flash("Thank you. That is genuinely useful — it is the hardest thing to guess from outside.")
+    return redirect(url_for("billing.billing"))
 
 
 @bp.route("/billing/subscribe/<plan>", methods=["POST"])
@@ -168,6 +232,29 @@ def webhook():
         except IntegrityError:
             D.conn().rollback()
             return "duplicate", 200
+    # A paid launch-plan link. This is what moves a request from "not paid" into the work queue,
+    # so it is handled before the subscription events and returns on its own: a payment link is
+    # not a subscription and must not fall through into that branch.
+    if typ in ("payment_link.paid", "payment_link.partially_paid"):
+        link = ev.get("payload", {}).get("payment_link", {}).get("entity", {})
+        rid = (link.get("notes") or {}).get("deck_request") or ""
+        ref = str(link.get("id") or "")
+        row = None
+        if str(rid).isdigit():
+            row = q("SELECT * FROM deck_requests WHERE id=?", (int(rid),), one=True)
+        if row is None and ref:
+            row = q("SELECT * FROM deck_requests WHERE pay_ref=?", (ref,), one=True)
+        if row is None:
+            return "ok", 200                      # a link for something else, or already gone
+        if not row["paid"]:
+            # status only moves out of 'unpaid': a request already being worked on, or finished,
+            # must not be dragged back to the start by a late or replayed webhook.
+            new_status = "new" if row["status"] == "unpaid" else row["status"]
+            ex("UPDATE deck_requests SET paid=1, status=?, paid_at=?, pay_ref=? WHERE id=?",
+               (new_status, S.now_ist().strftime("%Y-%m-%d %H:%M"), ref or row["pay_ref"], row["id"]))
+            S.audit("deck_paid", f"#{row['id']} ₹{row['amount']}", wid=row["workspace_id"], uid=0)
+        return "ok", 200
+
     sub = ev.get("payload", {}).get("subscription", {}).get("entity", {})
     ws = q("SELECT * FROM workspaces WHERE rzp_subscription_id=?", (sub.get("id", ""),), one=True) if sub.get("id") else None
     if ws and typ in STATUS_MAP:

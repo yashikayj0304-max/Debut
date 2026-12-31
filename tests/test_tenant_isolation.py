@@ -17,7 +17,7 @@ import re
 
 import pytest
 
-from conftest import dbq, dbx, signup
+from conftest import all_tables, columns_of, dbq, dbx, signup
 
 # Only routes carrying a RECORD id. A route whose only parameter is a module key ("/m/<key>") is
 # not record-scoped: it lists the caller's own rows, so a 200 there is correct, not a leak.
@@ -33,10 +33,10 @@ def _fill(app, email):
     dbx(app, "UPDATE workspaces SET plan='agency', plan_status='active' WHERE owner_id=(SELECT id FROM users WHERE email=?)", (email,))
     wid = dbq(app, "SELECT id FROM workspaces WHERE owner_id=(SELECT id FROM users WHERE email=?)", (email,), one=True)["id"]
     uid = dbq(app, "SELECT id FROM users WHERE email=?", (email,), one=True)["id"]
-    tables = [r["name"] for r in dbq(app, "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
+    tables = all_tables(app)
     made = 0
     for t in tables:
-        cols = dbq(app, f"PRAGMA table_info({t})")
+        cols = columns_of(app, t)
         names = {c["name"] for c in cols}
         if "workspace_id" not in names:
             continue

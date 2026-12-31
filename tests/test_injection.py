@@ -8,7 +8,7 @@ then check the database is still intact.
 """
 import pytest
 
-from conftest import dbq, dbx, signup
+from conftest import all_tables, dbq, dbx, signup
 
 PAYLOADS = [
     "content_items; DROP TABLE content_items;--",
@@ -24,7 +24,7 @@ PAYLOADS = [
 
 
 def _tables(app):
-    return {r["name"] for r in dbq(app, "SELECT name FROM sqlite_master WHERE type='table'")}
+    return set(all_tables(app))
 
 
 def test_a_made_up_module_name_never_reaches_sql(app):

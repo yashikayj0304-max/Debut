@@ -1,3 +1,4 @@
+import pytest
 import re
 from tests.test_app import signup, _invite
 from tests.conftest import read_template
@@ -120,6 +121,9 @@ def test_studio_has_new_layouts_motion_and_industry_wording():
         assert cta in tpl
 
 
+# Half of this is the paywall. The dated fan-out it also checks is covered in the
+# prelaunch edition by test_launch_plan.py and test_deck_routing.py.
+@pytest.mark.launch_only
 def test_launch_deck_is_paid_only_and_adds_dated_items(app):
     from db import q
     from tests.conftest import dbx

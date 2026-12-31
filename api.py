@@ -29,7 +29,7 @@ def authenticate():
         return err("Invalid or revoked API key.", 401)
     g.ws, g.api_key, g.user, g.role = ws, k, None, None
     g.plan_key = S.plan_key(ws)
-    g.plan = C.PLANS[g.plan_key]
+    g.plan = S.plan_of(g.ws)      # not C.PLANS[...]: the prelaunch plan is not a member of it
     if "api" not in g.plan["features"]:
         return err("API access is included in the Team and Agency plans.", 403)
     today = S.today().isoformat()

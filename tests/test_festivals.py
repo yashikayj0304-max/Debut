@@ -138,3 +138,32 @@ def test_every_festival_row_is_well_formed():
             assert isinstance(verify, bool) and isinstance(note, str)
         dates = [r[1] for r in rows]
         assert dates == sorted(dates), f"{year} is not in date order, which makes review harder"
+
+
+def test_the_calendar_still_reaches_a_year_ahead():
+    """A deliberate alarm clock, and the only honest way to carry a hand-maintained list.
+
+    The festival dates are typed in by a person, because the lunar ones cannot be computed and must
+    be read off a panchang. That work has to happen before the list runs out, not after - once a
+    launch is planned past the last entry the deck simply stops noticing holidays, and nothing
+    anywhere says so. The posts land on Diwali as though it were a Tuesday.
+
+    So this fails while there is still most of a year to act in. If it is failing, that is not a
+    broken test: it is the reminder, and the fix is to add next year's dates to festivals.py.
+    """
+    months = FEST.months_covered()
+    assert months >= 12, (
+        f"Only {months} months of festivals are left. Add next year's dates to festivals.py - the "
+        "notes at the top of that file say where they come from and which ones need checking "
+        "against a panchang.")
+
+
+def test_coverage_is_measured_from_the_last_date_not_the_year_list():
+    """months_covered has to look at real dates; a year key with one date in it is not coverage."""
+    import datetime as _dt
+    last = _dt.date.fromisoformat(max(d for _n, d, _k in FEST.between("2020-01-01", "2099-12-31")))
+    for start in ("2027-03-01", "2028-07-01"):
+        s = _dt.date.fromisoformat(start)
+        want = (last.year - s.year) * 12 + (last.month - s.month)
+        assert FEST.months_covered(start) == want, start
+    assert FEST.months_covered("2099-01-01") == 0, "past the end of the list, coverage is zero"

@@ -12,6 +12,7 @@ import db as D
 from sqlalchemy.exc import IntegrityError
 from db import q, ex, ins
 from extensions import limiter
+import authguard as AG
 
 bp = Blueprint("auth", __name__)
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -114,6 +115,10 @@ def signup():
     inv = find_invite(token)
     inv_ws = invite_workspace(token)
     if request.method == "POST":
+        if AG.blocked("signup", 10, 60):
+            return AG.too_many_response(60, "signup.html", token=token, inv=inv, inv_ws=inv_ws,
+                                        form={}, industries=IND.CHOICES)
+        AG.record("signup")
         f = request.form
         email = (inv["email"] if inv else S.clean_text(f.get("email"), 254)).lower()
         name, pw = S.clean_text(f.get("name"), 80), f.get("password", "")
@@ -185,11 +190,18 @@ def login():
         return redirect(url_for("dashboard"))
     token = request.values.get("invite", "")
     if request.method == "POST":
+        # The limiter's own count is per-worker unless a Redis is configured, so the one standing
+        # between a guessed password and an account is kept in the database. Failures only: six
+        # people behind one office connection must not lock each other out by signing in normally.
+        if AG.blocked("login", 15, 15):
+            return AG.too_many_response(15, "login.html", token=token, email="", inv_ws=invite_workspace(token))
         email, pw = S.clean_text(request.form.get("email"), 254).lower(), request.form.get("password", "")[:201]
         user = q("SELECT * FROM users WHERE email=?", (email,), one=True)
         if not user or len(pw) > 200 or not check_password_hash(user["password_hash"], pw):
+            AG.record("login")
             flash("Incorrect email or password.")
             return render_template("login.html", token=token, email=email, inv_ws=invite_workspace(token)), 401
+        AG.clear("login")
         if user["totp_on"]:                    # password ok; second factor still required
             session.clear()
             session["pending_2fa"] = dict(uid=user["id"], invite=token, nxt=safe_next(""), ts=int(time.time()))
@@ -215,10 +227,14 @@ def login_pin():
         session.pop("pending_pin", None)
         return redirect(url_for("auth.login"))
     if request.method == "POST":
+        if AG.blocked("login_pin", 10, 15):
+            return AG.too_many_response(15, "login_pin.html")
         code = S.clean_text(request.form.get("code"), 10)
         if not check_password_hash(user["pin_hash"], code):
+            AG.record("login_pin")
             flash("That PIN didn't match.")
             return render_template("login_pin.html"), 401
+        AG.clear("login_pin")
         session.pop("pending_pin", None)
         return finish_login(user, p.get("invite", ""), p.get("nxt"))
     return render_template("login_pin.html")
@@ -237,6 +253,8 @@ def login_2fa():
         session.pop("pending_2fa", None)
         return redirect(url_for("auth.login"))
     if request.method == "POST":
+        if AG.blocked("login_2fa", 10, 15):
+            return AG.too_many_response(15, "login_2fa.html")
         code = S.clean_text(request.form.get("code"), 40)
         step = totp.verify(user["totp_secret"], code, user["totp_last"] or 0)
         used_recovery = False
@@ -248,8 +266,10 @@ def login_2fa():
                 ex("UPDATE users SET recovery=? WHERE id=?", (json.dumps(hashes), user["id"]))
                 used_recovery = True
         if step is None and not used_recovery:
+            AG.record("login_2fa")
             flash("That code didn't work. Try the newest code from your authenticator app.")
             return render_template("login_2fa.html"), 401
+        AG.clear("login_2fa")
         if step is not None:
             ex("UPDATE users SET totp_last=? WHERE id=?", (step, user["id"]))
         session.pop("pending_2fa", None)
@@ -297,6 +317,9 @@ def invite(token):
 @limiter.limit("5 per hour", methods=["POST"])
 def forgot():
     if request.method == "POST":
+        if AG.blocked("forgot", 5, 60):
+            return AG.too_many_response(60, "forgot.html")
+        AG.record("forgot")
         user = q("SELECT * FROM users WHERE email=?", (S.clean_text(request.form.get("email"), 254).lower(),), one=True)
         if user:
             tok = ser("reset").dumps({"u": user["id"], "h": S.sha(user["password_hash"])[:16]})

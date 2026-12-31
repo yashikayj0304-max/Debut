@@ -17,6 +17,7 @@ like what it is.
 import re
 
 import config as C
+import pytest
 from conftest import dbx, signup
 
 PAGES = ("/app", "/calendar", "/moodboards", "/ideas", "/pulse")
@@ -73,6 +74,7 @@ def test_the_everyday_sidebar_never_holds_a_page_this_plan_cannot_open(app):
             assert o.get(href).status_code == 200, f"{key}: Basics offers {href}, which it cannot open"
 
 
+@pytest.mark.launch_only
 def test_a_plan_without_ai_is_offered_a_way_to_start_that_works(app):
     """Taking AI Studio out of the everyday list must leave something in its place, not a gap."""
     o = signup(app, "noai@x.com")
@@ -111,6 +113,7 @@ def test_the_setup_checklist_only_lists_steps_this_plan_can_finish(app):
             assert o.get(href).status_code != 403, f"{plan}: checklist step {href} cannot be finished"
 
 
+@pytest.mark.launch_only
 def test_a_one_seat_plan_is_not_told_to_invite_a_teammate(app):
     o = signup(app, "seat@x.com")
     dbx(app, "UPDATE workspaces SET plan='free', plan_status='free'")

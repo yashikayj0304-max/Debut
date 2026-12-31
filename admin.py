@@ -51,6 +51,12 @@ def launch_metrics():
                 ai_today=one("SELECT COALESCE(SUM(credits),0) c FROM ai_usage WHERE created_at>=?", (t.isoformat(),)), ai_30=one("SELECT COALESCE(SUM(credits),0) c FROM ai_usage WHERE created_at>=?", (d30,)),
                 subs_30=one("SELECT COUNT(*) c FROM audit_log WHERE action='subscribed' AND created_at>=?", (d30,)),
                 open_feedback=one("SELECT COUNT(*) c FROM feedback WHERE resolved=0"), signups=sorted(signups.items()), ending=ending,
+                # Launch-plan requests nobody has delivered yet. On the front page because this is
+                # the one number with a person's promise attached to it.
+                deck_waiting=one("SELECT COUNT(*) c FROM deck_requests WHERE status IN ('new','working')"),
+                deck_unpaid=one("SELECT COUNT(*) c FROM deck_requests WHERE status='unpaid'"),
+                demand_voices=one("SELECT COUNT(DISTINCT workspace_id) c FROM feedback WHERE kind IN ('want','wish')"),
+                deck_earned=q("SELECT COALESCE(SUM(amount),0) c FROM deck_requests WHERE paid=1", one=True)["c"],
                 # The festival dates are written out year by year because lunar dates cannot be
                 # derived from a month and a day. When the file runs out, new accounts would
                 # quietly open with no Diwali in them - the kind of fault nobody notices until a
@@ -69,6 +75,76 @@ def feedback_inbox():
 def feedback_resolve(fid):
     ex("UPDATE feedback SET resolved=1 WHERE id=?", (fid,))
     return redirect(url_for("admin.feedback_inbox"))
+
+
+@bp.route("/demand")
+def demand():
+    """What people asked for, ranked. The point of the prelaunch edition.
+
+    Three sources, most useful first: what they tapped "I want this" on (unprompted, so the
+    strongest signal), what they typed into the wish box, and ordinary feedback. Kept together on
+    one page because reading them apart is how you convince yourself of whatever you already
+    believed.
+    """
+    import comingsoon as CS
+    wants = q("SELECT page, COUNT(*) c FROM feedback WHERE kind='want' GROUP BY page ORDER BY c DESC")
+    ranked = [dict(key=r["page"], label=CS.label(r["page"]), n=r["c"]) for r in wants]
+    # Items nobody has asked for are as interesting as the popular ones, so they are listed too.
+    asked = {r["page"] for r in wants}
+    ranked += [dict(key=i["key"], label=i["label"], n=0) for i in CS.ITEMS if i["key"] not in asked]
+    wishes = q("SELECT f.*, w.name AS wname, w.industry, u.email FROM feedback f "
+               "LEFT JOIN workspaces w ON w.id=f.workspace_id LEFT JOIN users u ON u.id=f.user_id "
+               "WHERE f.kind='wish' ORDER BY f.id DESC LIMIT 200")
+    notes = q("SELECT f.*, w.name AS wname, w.industry, u.email FROM feedback f "
+              "LEFT JOIN workspaces w ON w.id=f.workspace_id LEFT JOIN users u ON u.id=f.user_id "
+              "WHERE f.kind='want' AND f.message NOT LIKE 'Wants: %' ORDER BY f.id DESC LIMIT 100")
+    active = q("SELECT COUNT(DISTINCT workspace_id) c FROM feedback WHERE kind IN ('want','wish')",
+               one=True)["c"]
+    return render_template("admin_demand.html", ranked=ranked, wishes=wishes, notes=notes,
+                           active=active, edition=C.APP_EDITION,
+                           n_ws=q("SELECT COUNT(*) c FROM workspaces", one=True)["c"])
+
+
+@bp.route("/deck-queue")
+def deck_queue():
+    """The "build my launch plan for me" queue (LAUNCH_DECK_MODE=service).
+
+    Open ones first and oldest first inside that, because the promise on the request form is a
+    turnaround and the oldest one is the one closest to breaking it.
+    """
+    rows = q("SELECT d.*, u.email, u.name AS uname, w.name AS wname, w.slug, w.plan, w.industry "
+             "FROM deck_requests d LEFT JOIN users u ON u.id=d.user_id "
+             "LEFT JOIN workspaces w ON w.id=d.workspace_id "
+             "ORDER BY CASE WHEN d.status='done' THEN 1 ELSE 0 END, d.id LIMIT 200")
+    # Three lists, not one. An unpaid request is not work: doing it is giving the plan away, and
+    # a single list sorted by age puts it right next to the ones that have been paid for.
+    waiting = [r for r in rows if r["status"] in ("new", "working")]
+    unpaid = [r for r in rows if r["status"] == "unpaid"]
+    done = [r for r in rows if r["status"] == "done"]
+    return render_template("admin_deck_queue.html", waiting=waiting, unpaid=unpaid, done=done,
+                           n_waiting=len(waiting), sla=C.DECK_SLA, service=C.DECK_SERVICE,
+                           price=C.DECK_PRICE,
+                           earned=sum(r["amount"] or 0 for r in rows if r["paid"]),
+                           owed=sum(r["amount"] or 0 for r in unpaid))
+
+
+@bp.route("/deck-queue/<int:rid>/status", methods=["POST"])
+def deck_queue_status(rid):
+    want = (request.form.get("status") or "").strip()
+    if want not in ("new", "working", "done"):
+        abort(400)
+    row = q("SELECT * FROM deck_requests WHERE id=?", (rid,), one=True) or abort(404)
+    done_at = S.now_ist().strftime("%Y-%m-%d %H:%M") if want == "done" else ""
+    ex("UPDATE deck_requests SET status=?, done_at=? WHERE id=?", (want, done_at, rid))
+    if want == "done":
+        # Link the plan that was actually delivered, so the queue cannot claim one exists when it
+        # does not. Matched by workspace, not by name: the person building it names it themselves.
+        plan = q("SELECT id FROM gtm_plans WHERE workspace_id=? ORDER BY id DESC LIMIT 1",
+                 (row["workspace_id"],), one=True) if (row["kind"] or "deck") == "deck" else None
+        if plan:
+            ex("UPDATE deck_requests SET plan_id=? WHERE id=?", (plan["id"], rid))
+    S.audit("deck_request_status", f"#{rid} → {want}", wid=row["workspace_id"])
+    return redirect(url_for("admin.deck_queue"))
 
 
 @bp.route("/ws/<int:wid>/support", methods=["POST"])

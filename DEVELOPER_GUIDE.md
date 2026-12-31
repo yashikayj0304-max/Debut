@@ -443,6 +443,242 @@ Agencies invite their clients as **Client** members (Team & roles > Invite, role
 - **Mood board canvas:** `board_items` now has `x, y, w, h, z` columns. New items are placed automatically in a cascading grid (`views._next_slot`); dragging (pointer events, no library) and resizing save instantly via `POST /moodboards/item/<id>/place` (JSON, bounds-clamped, workspace-scoped). `POST /moodboards/<id>/arrange` snaps everything back to a tidy grid. Boards created before this existed get their items placed once, the first time the board is opened (`x=-1` sentinel). Creators can use boards fully; viewers remain read-only.
 - **First-time tour:** a client-side spotlight tour (no new dependency) runs once per user on first dashboard load, driven by `data-tour` attributes in the sidebar; finishing or skipping it POSTs to `/account/onboarded` (`users.onboarded`). Replayable any time from Help & guides ("Take the tour again"). The Help page also has a static "Where is everything?" quick-reference table.
 
+## 9m. What a saved Launch Deck fills in
+
+Saving a deck used to write one table. `POST /launch-deck/create` put fifteen rows in `content_items`
+and stopped there, which recorded *when* each piece goes out and nothing about getting it made. The
+shoot, the approval, connecting the account it publishes from and the review afterwards live in Tasks,
+the Launch Checklist and Key Dates, and the user had to retype them - which, for fifteen pieces, nobody
+does. The save now fans out to all four, and the page offers a tick per destination (`send` in the JSON
+body; anything not `false` counts as on, so an old client that sends no `send` key still gets the lot).
+
+- **Tasks** (`studio._deck_tasks`): one `Make: <title>` per piece, `related` set to the campaign so the
+  fifteen can be filtered as a group. The due date is the publish date *minus* `studio.LEAD_DAYS` -
+  reel 5, carousel 3, post 2, story 1 - because a to-do that falls due the morning the post has to be
+  live is already late. A lead time that has already run out clamps to today rather than filing
+  something due last week. Priority is Urgent inside three days, High inside a week, Medium beyond.
+- **Launch checklist** (`studio._deck_checklist`): four steps in the phases the Phase filter actually
+  lists - approve (Content), connect accounts (Channels), go live (Launch), review (Post-launch).
+- **Key dates** (`studio._deck_key_date`): launch day itself, so it shows in a month with no posts.
+
+All three skip rows the workspace already has, so saving the same deck twice adds nothing and the
+counts returned in `also` are the rows really written - the page shows those numbers, so they cannot be
+the number of pieces. Tests: `tests/test_deck_routing.py`, including one that holds each checklist
+phase and task priority against `modules.PHASES` / `modules.PRIORITY`, because a value those lists do
+not contain files the row where the filter cannot show it.
+
+## 9n. Why a generated deck used to read like a template
+
+Six faults, all of the same kind: a person spots each in about five seconds and no test was looking
+for any of them. They are grouped here because the fix for one is often the fix for another.
+
+- **The festival calendar had a hole where the next six weeks were.** `festivals.py` opened at
+  26 January 2027, so through the whole of December 2026 `between()` returned nothing, and a deck
+  built for a 30 December launch put "Before you buy" on Christmas Day and "3 reasons" on New
+  Year's Day. The tail of 2026 is now there, and so are the commercial dates the gazetted-holiday
+  list does not carry: New Year's Day, Lohri, Makar Sankranti, Vasant Panchami, Valentine's Day,
+  Women's Day, Baisakhi, Navratri, Karwa Chauth, Dhanteras, Govardhan Puja, Bhai Dooj, Chhath.
+  Dhanteras is the one that matters commercially and it was missing from both years. Where
+  panchangs disagree - Makar Sankranti 2027 is 14 or 15 January depending on whether the solar
+  ingress falls before sunset - the note says so rather than the name claiming the moon is to
+  blame, which is what the `verify` flag means and is wrong for a solar date.
+- **`missing_years` counted a year as covered if the key existed.** Adding 2026 for Christmas alone
+  made a year holding one December date report itself complete for the other ten months. It now
+  counts rows: under six is treated as missing.
+- **The deck never looked at the dates it was planning.** `studio.launch_deck` passes `cfg.fest`
+  for the window a launch can be placed in; `static/launch_deck.js` keeps the slot and writes the
+  piece for the day - a greeting line, the day's hashtags, the day's name on the card, and a count
+  in the summary. "Merry Christmas" and "Happy New Year" are special-cased because "Happy
+  Christmas" and "Happy New Year's Day" are not what anybody writes, and a SOLEMN list keeps
+  "Happy" off Good Friday and Muharram.
+- **One call to action closed fourteen of fifteen pieces.** `ctaFor` read the owner's ordering
+  steps only through a table of patterns, and "Tell us how many;We confirm the date" matches none
+  of them, so it fell through to the industry's "Shop now". It now uses the first ordering step
+  itself, which is the ask. On top of that `TPL.build` takes an `opts.cta`, and the deck sets one
+  per phase: a teaser seven days out asks for a reminder, not an order for something nobody can
+  buy yet. Commonest closing line went from 14 of 15 to 3.
+- **Every bulleted caption opened ✔ ✨ 👉** because the mark came from the line's position alone.
+  The start point now moves with the piece, the closing mark is taken one step past the last bullet
+  so the arrow cannot appear twice in one caption, and there is a sixth caption shape.
+- **The one-liner arrived twice.** "New: Masala chai gift box…" then "Meet our masala chai gift
+  box…" two lines later. `cap()` drops a body sentence built mostly from the hook's own words, and
+  the two structures that restated the product by construction - `launch-ribbon` and `spotlight` -
+  no longer do.
+
+Two more of the same family, outside the deck:
+
+- **Every demo workspace was "Sample D2C".** `demo_brands.py` gives each industry an invented
+  business with five posts of its own; the generated demos used to carry the industry's generic
+  idea list with the identical caption "Hook first, then the story." on all nine. Nine idea titles
+  in `industries.py` still had the writer's placeholders in them, "Bundle builder: save more when
+  you pair X with Y" among them, and those went to real customers, not just the demo.
+- **"Your real details" showed the kulhad gift box to everybody.** `fact_examples.py` carries a set
+  per industry; a blank entry falls back rather than rendering an empty placeholder, which is what
+  an FMCG brand got for "offer code" the first time round.
+
+Checks: `tests/test_deck_voice.py` for the calendar, the examples, the demo brands and the footer;
+`sim/deckvoice.py` builds a real deck in a browser and counts the four repetitions, because the
+caption engine is browser-side and no server test can see its output.
+
+## 9o. Rate limiting, and knowing which build is running
+
+**The limits were counted per worker.** `start.sh` runs gunicorn with three workers and
+Flask-Limiter was on its in-memory default, which is per-process. Each worker kept its own
+counters and could not see the others', so `@limiter.limit("15 per 15 minutes")` on sign-in
+admitted up to three times that from one address, and every count went back to zero on each
+deploy. Nothing in the suite noticed because `RATELIMIT_ENABLED` is false in tests - the limits
+had never been exercised at all.
+
+Two fixes, which are not alternatives:
+
+- `C.RATELIMIT_STORAGE_URI` (from `RATELIMIT_STORAGE_URI` or `REDIS_URL`) is handed to the limiter.
+  With a Redis, every limit in the app becomes shared and exact. The free hosting tiers have none.
+- The routes where the count protects an account - sign-in, the PIN and authenticator second
+  factors, sign-up, password reset - also go through `authguard.py`, which keeps the count in the
+  `auth_attempts` table. Shared across workers because the database is, and it survives a deploy
+  because the rows do.
+
+Sign-in and the second factors count **failures**, and a success clears the address: six people
+behind one office connection must not lock each other out by signing in normally. Sign-up and
+reset count every attempt, because there the attempt is the abuse - account spam, and mailing a
+reset to someone else's address. `clear()` and the pruner swallow their own errors on purpose:
+housekeeping must never turn a correct password into a 500.
+
+`setupcheck._ratelimit` reports which of the two situations the deployment is in.
+
+**Nothing said which build was running.** On 28 December a round of fixes was reported as missing.
+They were in the delivered files and had been for eight days; the running copy was older. Finding
+that out meant reading three source files and unzipping the delivery to compare, because the
+application had no version anywhere. `/health` returned `build`, but that was `_asset_v()` - a
+stylesheet mtime, which survives unzipping and so cannot identify a build.
+
+`version.py` now holds a `BUILD` string that `mkparts.sh` rewrites every time the delivery zips are
+made, so a package cannot be anonymous and two deliveries cannot be confused. `version.label()`
+appends the commit when the host supplies one (`RENDER_GIT_COMMIT`). It shows on the Account →
+setup page and in `/health`, next to the stylesheet stamp, which is now called `assets`.
+
+`/healthz` deliberately still returns exactly `ok`: it is the machine check and a test compares the
+body exactly, which is the right instinct for anything a monitor may be matching on.
+
+Checks: `tests/test_auth_guard.py`. The one that matters is
+`test_a_second_worker_sees_the_same_count`, which starts a second application instance on the same
+database - which is what a second gunicorn worker is - and fails if the attempts start again from
+zero. Verified by putting the counter back in memory and watching five tests fail.
+
+## 9p. Three weaknesses, closed
+
+**The checks were rotting.** `tests/conftest.py` could already freeze and shift the clock, and
+nothing ever used the shift. Running the suite at +90 days produced twelve failures: dates written
+out as `"2026-11-10"` meaning "a few days ago", a weekday asserted as `"Monday"` because the seeded
+dates happened to be Mondays in November 2026, and a printable-month link asked for `y=2026`. Those
+are now `days_ago(n)` / `days_ahead(n)` from `conftest`, weekday tests use multiples of seven so the
+dates stay on one weekday whatever day it is, and the repeat test checks the rule
+(`base + REPEAT_WHEN["year"]`) instead of a date. CI runs the suite at 0, 90, 180 and 365 days.
+
+Two things that were not rot turned up on the way:
+
+- `test_a_share_key_is_not_guessable` had been failing about one run in twenty for months and been
+  written off as flaky twice. Two causes, both in the test. `key[:-1] + "z"` equals the key when the
+  key ends in z. And changing the LAST character of the token proves nothing: the signature is
+  base64, its final character carries only a couple of significant bits, and several different last
+  characters decode to the same digest and validate correctly. A character in the middle carries a
+  full six bits, so that is what it changes now.
+- The suite had two clocks. `created_at` defaulted to the database's `CURRENT_TIMESTAMP` on 31
+  tables, which the freeze cannot reach, so any "in the last N days" query compared a date the app
+  controls against one it does not. `db.ins()` now writes `created_at` from the app's clock, and
+  `services.now_utc()` is what anything comparing against it reads. The column defaults stay as a
+  backstop. This found a real one: the auto-top-up claim in `views.py` is raw SQL for atomicity, so
+  it kept taking the database default while its own guard read the app clock - six tabs opening at
+  once topped the calendar up three times.
+
+**Postgres was never actually tested.** `.github/workflows/ci.yml` set `TEST_DATABASE_URL` to a
+Postgres URL and installed only `requirements.txt`, which does not contain psycopg2 - it lives in
+`requirements-postgres.txt`. That job died on `ModuleNotFoundError` before the first test, so the
+"tested on SQLite and PostgreSQL" claim had never been true in CI. Production was always fine: the
+Dockerfile installs all three requirements files.
+
+Running it properly gave 39 failures. Most were one harness bug: the Postgres reset in `conftest`
+was a hand-written list of tables and twenty had been added to the app since, so `post_stats`,
+`week_reviews`, `chat_messages` and the rest leaked between tests. It now asks `pg_tables`. Two
+tests read `sqlite_master` and one used `PRAGMA table_info`, so they could only ever run on SQLite -
+one of them was the tenant-isolation audit, which is the one it matters most to run on the real
+database; `conftest.all_tables()` and `conftest.columns_of()` work on either.
+
+Two real findings underneath:
+
+- `bio.py` built `SELECT SUBSTR(created_at,1,10) day, ...`. On Postgres `day` is a reserved word, so
+  the unquoted alias is a syntax error, and `substr` has no overload for a timestamp. That page
+  500s on Postgres. Both fixed by casting and renaming the alias.
+- `row_or_404` interpolated the module key into the table name and `mod()` validated it afterwards,
+  so an unlisted key reached SQL and was only harmless because no row matched. It validates first.
+
+`sim/load.py` takes `TEST_DATABASE_URL` and has been run on both: 900 requests over 12 threads, no
+exceptions, every write landed.
+
+**The festival calendar was a chore waiting to be forgotten.** 2029 is in (checked across six
+panchangs; the Diwali-cluster days are derived from the spacing the 2027 and 2028 lists both show
+and say so in their notes), which takes coverage to 36 months. More to the point,
+`festivals.months_covered()` measures the real distance to the last date - `missing_years()` only
+turns true on 1 January and says nothing in November about a list running out in six weeks - and two
+things now watch it: a line on the Account → setup page, and
+`test_the_calendar_still_reaches_a_year_ahead`, which fails while there is most of a year left to
+act in. That test is a deliberate alarm clock, and its message says so.
+
+## 9q. The plan as a document, and Hinglish captions
+
+**A deck you can show someone.** The launch deck fanned out into `content_items`, `tasks`,
+`launch_checklist` and `key_dates` and then stopped existing, so the one thing people do with a
+plan - show it to the designer, the partner, whoever is paying - was impossible.
+
+`_deck_plan` already recorded the header in `gtm_plans`; what was missing was a way to read it.
+`/plan/<id>` renders it, `/plan/<id>/print` is the same page without the app furniture so the
+browser's own Save as PDF produces something sendable, and `/p/<token>` is a read-only link for
+someone with no account. The token follows the pattern `boards` already uses - `secrets.token_urlsafe(18)`,
+withdrawn by clearing the column - rather than a signed token, so one plan can be unshared without
+touching any other.
+
+The plan deliberately keeps **no copy of its posts**. `_plan_parts` reads them back out of
+`content_items` by campaign name. A stored copy would be a second version of every caption, and
+the first time anyone edited a post the printed plan and the calendar would disagree with nothing
+to say which was right. `test_editing_a_post_changes_the_plan` is what holds that line.
+
+Two things went wrong while building this and are worth recording:
+
+- A second saver was written before noticing `_deck_plan` already existed, so every deck produced
+  two plan rows. The older one was better - it had the dedupe guard and the richer header - so the
+  new one went.
+- `EXTRA_COLUMNS` has `**{k: [("sort_order", ...)] for k in MANUAL_ORDER}` near the end, and
+  `gtm_plans` is in `MANUAL_ORDER`. A `"gtm_plans"` key written *above* that spread is silently
+  discarded, because a dict literal keeps the last definition of a repeated key. The columns
+  looked added, raised nothing, and were not there. Any new entry for a module in `MANUAL_ORDER`
+  must go below the spread and restate `sort_order`.
+
+**Hinglish captions.** `i18n.py` translated the interface and every caption stayed English, which
+is the wrong way round for a product whose users post in Hinglish - Roman script, Hindi grammar,
+English nouns left alone. `static/hinglish.js` is a hand-written phrase table plus a dozen capture
+rules for the lines that contain the launch's own name, where Hindi puts it in a different place
+("3 tips before Winter Sale" is "Winter Sale se pehle 3 baatein").
+
+It is applied to the finished caption, one line at a time, with the leading bullet and any
+trailing emoji split off first so a mark the shape added cannot stop a rule firing. The owner's own
+words are never touched: their product, price, features and their customer's review pass straight
+through, which is correct - an English product name inside a Hinglish sentence is how people write.
+
+The phrase list came from generating real decks across four industries and reading what the engine
+actually emits, not from the 250 string literals in `studio_tpl.js`, most of which are template
+names that never reach a caption. **It must never become machine translation**: translated
+marketing copy reads like translated marketing copy, which is worse than leaving it in English.
+
+**WhatsApp, as a link.** `_wa_link` builds a plain `https://wa.me/?text=` link carrying the plan.
+Not the Business API: that means a provider at ₹1,500-₹5,000 a month plus Meta's ₹0.8631 per
+marketing message, and its own approval. The link costs nothing, needs no approval, and reaches
+the place the work actually happens.
+
+Checks: `tests/test_launch_plan.py` (16, including the anti-drift one and the share-token
+lifecycle), the Hinglish tests in `tests/test_deck_voice.py`, and `sim/deckvoice.py`, which now
+builds the deck twice and fails if a known English line survives the Hinglish pass - which is how
+the table will rot, one new template string at a time.
+
 ## 10. Database operations
 
 - **Schema:** created and upgraded by `python manage.py init-db` on every start (`start.sh`). It is **additive only** (new tables/columns are added; nothing is dropped or renamed). This makes rollbacks safe: old code ignores new columns. Renaming/removing columns needs a manual migration (consider Alembic if you start doing that).

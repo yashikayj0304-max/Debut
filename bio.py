@@ -82,7 +82,14 @@ def edit():
     import datetime as dt
     today = S.today()
     days = [(today - dt.timedelta(days=i)).isoformat() for i in range(6, -1, -1)]
-    seen = {r["day"]: r["c"] for r in q("SELECT SUBSTR(created_at,1,10) day, COUNT(*) c FROM audit_log WHERE workspace_id=? AND action='bio_view' AND SUBSTR(created_at,1,10)>=? GROUP BY SUBSTR(created_at,1,10)", (W(), days[0]))}
+    # Two separate things break this on Postgres, and the page 500s there rather than misbehaving
+    # quietly: `day` is a reserved word, so an unquoted alias is a syntax error, and created_at is a
+    # real timestamp rather than text, so substr() has no matching function. Casting first works on
+    # both, because SQLite is happy to cast text to text.
+    _d = "SUBSTR(CAST(created_at AS TEXT),1,10)"
+    seen = {r["d"]: r["c"] for r in q(
+        f"SELECT {_d} AS d, COUNT(*) c FROM audit_log WHERE workspace_id=? AND action='bio_view' "
+        f"AND {_d}>=? GROUP BY {_d}", (W(), days[0]))}
     views_total = (q("SELECT COUNT(*) c FROM audit_log WHERE workspace_id=? AND action='bio_view'", (W(),), one=True) or {"c": 0})["c"]
     taps_total = sum(clicks.values())
     msgs = q("SELECT id, name, email, phone, created_at FROM leads WHERE workspace_id=? AND source=? ORDER BY id DESC LIMIT 5", (W(), SOURCE))

@@ -5,7 +5,7 @@ import pytest
 import config as C
 import services as S
 import views
-from conftest import signup, dbq, dbx, wid_of
+from conftest import days_ago, days_ahead, signup, dbq, dbx, wid_of
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 64
 
@@ -114,6 +114,7 @@ def test_roles_and_invites(app, mails):
     assert o.post("/team/remove", data=dict(mid=mid)).status_code == 403
 
 
+@pytest.mark.launch_only
 def test_plans_features_limits(app, mails):
     o = signup(app, "o@x.com")
     assert o.post("/billing/subscribe/starter").get_json()["demo"]
@@ -130,6 +131,7 @@ def test_plans_features_limits(app, mails):
     assert "/m/tasks" in o.post("/m/tasks/save", data=dict(title="still works on free")).headers["Location"]
 
 
+@pytest.mark.launch_only
 def test_trial_expiry_falls_back_to_free(app, monkeypatch):
     monkeypatch.setitem(C.PLANS["free"], "records", 3)
     monkeypatch.setitem(C.PLANS["free"], "boards", 1)
@@ -160,6 +162,7 @@ def test_trial_expiry_falls_back_to_free(app, monkeypatch):
     assert o.get("/m/events").status_code == 200 and b"Free plan usage" not in o.get("/app").data
 
 
+@pytest.mark.launch_only
 def test_free_plan_pages(app):
     o = signup(app, "o@x.com")
     dbx(app, "UPDATE workspaces SET plan='free', plan_status='free'")
@@ -174,6 +177,7 @@ def test_free_plan_pages(app):
     assert o.get("/billing").data.count(b'class="pill">Current plan') == 1
 
 
+@pytest.mark.launch_only
 def test_free_ai_credits_and_seats(app, monkeypatch, mails):
     monkeypatch.setattr(C, "ANTHROPIC_API_KEY", "k")
 
@@ -214,6 +218,7 @@ def test_landing_and_pricing_show_free_plan(app):
     assert "Sign up free" in html and "Starter" in html and "Agency" in html
 
 
+@pytest.mark.launch_only
 def test_record_limit(app, monkeypatch):
     monkeypatch.setitem(C.PLANS["trial"], "records", 2)
     o = signup(app, "o@x.com")
@@ -222,6 +227,7 @@ def test_record_limit(app, monkeypatch):
     assert dbq(app, "SELECT COUNT(*) c FROM tasks", one=True)["c"] == 2
 
 
+@pytest.mark.launch_only
 def test_ai_metering(app, monkeypatch):
     monkeypatch.setattr(C, "ANTHROPIC_API_KEY", "k")
     calls = []
@@ -247,6 +253,7 @@ def test_ai_metering(app, monkeypatch):
     assert row["channel"] == "Other" and row["publish_date"] == ""
 
 
+@pytest.mark.launch_only
 def test_razorpay_webhook_and_verify(app, monkeypatch):
     monkeypatch.setattr(C, "RAZORPAY_WEBHOOK_SECRET", "whsec")
     monkeypatch.setattr(C, "RAZORPAY_KEY_SECRET", "keysec")
@@ -555,6 +562,7 @@ def test_team_hub_and_approvals(app, mails):
     assert dbq(app, "SELECT status FROM content_orders", one=True)["status"] == "Approved"
 
 
+@pytest.mark.launch_only
 def test_group_mode_is_a_paid_feature(app):
     o = signup(app, "o@x.com")
     assert o.get("/team-hub").status_code == 200                          # trial has everything
@@ -654,7 +662,7 @@ def test_new_industry_modes_and_niche_modules(app, monkeypatch):
     assert "authority sprint" in ideas and "My 3-step method" in ideas and "Weekday stay + dinner" not in ideas            # personal-brand ideas, not hospitality's
     ai = lambda c: c.get("/ai").data.decode()
     assert "Personal brand: profile rewrite" in ai(pb) and "FMCG: shopper insight" not in ai(pb) and "D2C: product page copy" in ai(d2c) and "FMCG: trade scheme" in ai(fm) and "B2B: account plan" in ai(b2b)
-    assert "General marketing" in ai(pb) and "Full GTM plan" in ai(pb)
+    assert "General marketing" in ai(pb) and "Full launch plan" in ai(pb)   # renamed from "Full GTM plan"
     # new modules work end to end and appear in exports
     b2b.post("/m/accounts/save", data=dict(company="Tata Foods", tier="Tier 1", stage="Engaged", potential="500000"))
     assert b"Tata Foods" in b2b.get("/m/accounts").data
@@ -730,6 +738,7 @@ def test_daily_digest(app, mails):
         assert S.send_digests() == 1                         # unverified addresses are skipped
 
 
+@pytest.mark.launch_only
 def test_rest_api(app):
     a = signup(app, "a@x.com", ws="A Co")
     b = signup(app, "b@x.com", ws="B Co")
@@ -867,6 +876,7 @@ def test_admin_requires_2fa_when_enforced(app, monkeypatch):
     assert boss.get("/admin/").status_code == 404
 
 
+@pytest.mark.launch_only
 def test_client_report_and_share_link(app):
     o = signup(app, "o@x.com", ws="Report Co")
     m = S.today().strftime("%Y-%m")
@@ -1246,6 +1256,7 @@ def test_client_conversation_privacy(app, mails):
     assert dbq(app, "SELECT COUNT(*) c FROM comments WHERE body='untagged' AND client_visible=1", one=True)["c"] == 0
 
 
+@pytest.mark.launch_only
 def test_client_seats_plans_and_staff_preview(app, mails, monkeypatch):
     o, lead, ids = _agency(app, mails)
     cr = _join(app, o, mails, "cr@x.com", "creator", "Cy Creator")
@@ -1299,6 +1310,7 @@ def test_client_seats_plans_and_staff_preview(app, mails, monkeypatch):
     assert not any(m[0] == "cl@x.com" for m in mails)
 
 
+@pytest.mark.launch_only
 def test_client_portal_fuzz_and_client_limit(app, mails, monkeypatch):
     o, lead, ids = _agency(app, mails)
     cl = _client(app, o, mails)
@@ -1407,6 +1419,7 @@ def test_market_pulse_end_to_end(app, monkeypatch, mails):
     assert dbq(app, "SELECT COUNT(*) c FROM pulse_runs", one=True)["c"] == 8
 
 
+@pytest.mark.launch_only
 def test_pulse_survives_a_broken_source_and_respects_roles_and_plans(app, monkeypatch, mails):
     fake_web(monkeypatch, fail=("hn.algolia", "gl=IN"))                                                            # Hacker News and India news are down
     monkeypatch.setattr(C, "PULSE_MIN_REFRESH_MINUTES", 0)
@@ -1908,6 +1921,7 @@ def test_subscribe_billing_not_configured(app, monkeypatch):
     assert r.status_code == 400 and "not configured" in r.get_json()["error"]
 
 
+@pytest.mark.launch_only
 def test_cancel_real_razorpay_mode_success(app, monkeypatch):
     import billing
     monkeypatch.setattr(C, "BILLING_MODE", "razorpay")
@@ -1921,6 +1935,7 @@ def test_cancel_real_razorpay_mode_success(app, monkeypatch):
     assert dbq(app, "SELECT cancel_at_period_end FROM workspaces", one=True)["cancel_at_period_end"] == 1
 
 
+@pytest.mark.launch_only
 def test_cancel_real_razorpay_mode_api_failure_does_not_mark_cancelled(app, monkeypatch):
     import billing
     monkeypatch.setattr(C, "BILLING_MODE", "razorpay")
@@ -2312,6 +2327,7 @@ def test_make_slug_collision_gets_a_unique_suffix(app):
 
 
 # =====================================================================  api.py: plan-feature gating and record limits enforced at the API level too, not just the web UI
+@pytest.mark.launch_only
 def test_rest_api_enforces_plan_feature_gate(app, monkeypatch):
     import config as C
     # every real plan that has "api" access also happens to have "content_ops" - monkeypatch to isolate
@@ -2334,6 +2350,7 @@ def test_rest_api_enforces_plan_feature_gate(app, monkeypatch):
     assert cl.get("/api/v1/clients", headers=H).status_code == 200
 
 
+@pytest.mark.launch_only
 def test_rest_api_enforces_record_limit(app, monkeypatch):
     import config as C
     monkeypatch.setitem(C.PLANS["team"], "records", 3)  # isolate the limit-check logic without a huge insert loop
@@ -3041,6 +3058,7 @@ def test_marketing_health_gaps_resolve_as_data_is_filled_in(app):
     assert "✅" in gap_block and "no KPI target set" in gap_block
 
 
+@pytest.mark.launch_only
 def test_marketing_health_is_feature_gated_like_analytics(app, monkeypatch):
     import config as C
     o = signup(app, "healthgate@x.com")
@@ -3200,6 +3218,8 @@ def test_account_brand_deck_rescan_does_not_duplicate_brand_kit_entries(app):
     assert first_count == second_count and first_count > 0
 
 
+# Asserts the payment-gated batch features are absent on a Free plan.
+@pytest.mark.launch_only
 def test_notes_list_batch_features(app, mails):
     o = signup(app, "batch@x.com")
     # multi-platform influencer: several kept in order, junk dropped
@@ -3643,6 +3663,7 @@ def test_plan_cards_show_only_what_each_step_adds(app):
     assert page.count("Most popular") <= 1 and "Everything in <b>Starter</b>, plus:" in page and "Compare plans" in page
 
 
+@pytest.mark.launch_only
 def test_unlock_page_explains_the_benefit_and_keeps_a_way_back(app):
     o = signup(app, "o@x.com")
     import config as C
@@ -3722,10 +3743,16 @@ def test_hubs_in_sidebar_with_tabs_and_nothing_missing(app):
     h = o.get("/app").data.decode()
     aside = h.split("<aside>", 1)[1].split("</aside>", 1)[0]
     assert len(re.findall(r'<a class="hub[ "][^>]*data-hub', aside)) >= 10  # ten hubs; "More tools" only when asked for
-    for name in ("Content &amp; Calendar", "Brand &amp; Ideas", "Launch playbook", "Tasks &amp; Campaigns", "Influencers &amp; PR", "Leads &amp; Clients", "Freelancers &amp; Payments", "Results &amp; Insights", "AI &amp; Market News", "Team"):
+    for name in ("Content &amp; Calendar", "Brand &amp; Ideas", "Launch deck &amp; plan", "Tasks &amp; Campaigns", "Influencers &amp; PR", "Leads &amp; Clients", "Freelancers &amp; pay", "Results &amp; Insights", "AI &amp; Market News", "Team"):
         assert name in aside, name
     # the sidebar order is the intended day-to-day order
-    pos = [aside.index(n) for n in ("Content &amp; Calendar", "Tasks &amp; Campaigns", "Brand &amp; Ideas", "Launch playbook", "Influencers &amp; PR", "Leads &amp; Clients", "Freelancers &amp; Payments", "Results &amp; Insights", "AI &amp; Market News")]
+    # Team moved up from ninth to fifth: "people" in the ORDER list means Influencers & PR, so
+    # Team sat behind three sections many businesses never open, while holding Approvals,
+    # Chat and page access - and the sidebar offers "+ Invite" in its first inch.
+    pos = [aside.index(n) for n in ("Content &amp; Calendar", "Tasks &amp; Campaigns", "Brand &amp; Ideas",
+                                    "Launch deck &amp; plan", "Team", "Leads &amp; Clients",
+                                    "Results &amp; Insights", "Influencers &amp; PR", "Freelancers &amp; pay",
+                                    "AI &amp; Market News")]
     assert pos == sorted(pos)
     assert "More tools" not in aside  # only shown when the person switches it on in Profile > Menu
     # team pages live in the Team hub, not in the Workspace block
@@ -4043,6 +4070,7 @@ def test_bold_pages_render_for_every_role(app, mails):
             assert "statstrip" not in d
 
 
+@pytest.mark.launch_only
 def test_compare_plans_agency_form_and_founding(app, mails):
     o = signup(app, "plan@x.com")
     for url in ("/pricing", "/billing"):
@@ -4086,6 +4114,7 @@ def test_emoji_swapped_for_icons(app):
     assert ".ic-cal{" in css and ".ic{" in css
 
 
+@pytest.mark.launch_only
 def test_zoom_box_story_card_pmf_trial_and_badge(app):
     o = signup(app, "round@x.com")
     mb = o.post("/moodboards/new", data=dict(name="B"), follow_redirects=True)
@@ -4931,6 +4960,7 @@ def test_client_portal_uses_the_clients_own_brand_colour(app, mails):
     assert "e63946" not in o.get("/app").data.decode().lower()          # the team's own screens keep the workspace colours
 
 
+@pytest.mark.launch_only
 def test_cancelling_leaves_a_clear_way_back(app):
     """A cancellation used to leave the billing page looking untouched: no acknowledgement that
     anything had happened, and no button to rejoin. Both halves are checked here."""
@@ -5074,7 +5104,7 @@ def test_usage_counts_screens_opened_and_names_the_ones_nobody_touches(app):
     assert "Not enough use yet" not in page
     assert "Content &amp; Calendar" in page and "Tasks &amp; Campaigns" in page
     assert "Nobody opened" in page                           # the sections never visited are named
-    assert "Freelancers &amp; Payments" in page
+    assert "Freelancers &amp; pay" in page
 
     import usage
     wid = dbq(app, "SELECT id FROM workspaces", one=True)["id"]
@@ -5083,7 +5113,7 @@ def test_usage_counts_screens_opened_and_names_the_ones_nobody_touches(app):
     busiest = r["sections"][0]
     assert busiest["opens"] > 0 and busiest["people"] == 1
     assert sum(s["opens"] for s in r["sections"]) == r["total"]
-    assert "Freelancers & Payments" in r["dead"]
+    assert "Freelancers & pay" in r["dead"]
 
 
 def test_usage_never_records_assets_posts_or_signed_out_pages(app):
@@ -5398,18 +5428,22 @@ def test_insights_rank_formats_and_days_from_real_numbers(app):
     import insights
     o = signup(app, "o@x.com")
     wid = dbq(app, "SELECT id FROM workspaces", one=True)["id"]
-    for i, d in enumerate(("2026-11-02", "2026-11-09", "2026-11-16")):      # Mondays
+    # The point is that the strong posts all land on ONE weekday, so that weekday comes top. The
+    # dates used to be written out as Mondays, which they were in November 2026 and not afterwards;
+    # multiples of seven keep them on the same weekday as each other whatever day it is run.
+    for i, d in enumerate((days_ago(14), days_ago(7), days_ahead(7))):     # all the same weekday
         _published(app, o, f"Reel {i}", "Reel / Short", d, reach=5000 + i, likes=200, saves=40)
-    for i, d in enumerate(("2026-11-04", "2026-11-11", "2026-11-18")):      # Wednesdays
+    for i, d in enumerate((days_ago(12), days_ago(5), days_ahead(9))):     # all a different single weekday
         _published(app, o, f"Photo {i}", "Post", d, reach=900 + i, likes=20, saves=1)
+    strong_day = dt.date.fromisoformat(days_ago(7)).strftime("%A")
     with app.app_context():
         w = insights.what_works(wid)
         sug = insights.suggestions(wid)
     assert w["enough"] and w["n"] == 6
     assert w["formats"][0]["name"] == "Reel / Short" and w["formats"][0]["n"] == 3
-    assert w["weekdays"][0]["name"] == "Monday"
+    assert w["weekdays"][0]["name"] == strong_day
     texts = " ".join(s["text"] for s in sug)
-    assert "Reel / Short" in texts and "Monday" in texts
+    assert "Reel / Short" in texts and strong_day in texts
     assert all(s["why"] for s in sug), "every suggestion must say what it is based on"
     whys = " ".join(s["why"] for s in sug)
     assert "3 posts" in whys and "5,00" in whys                 # the actual figures, checkable
@@ -5421,8 +5455,8 @@ def test_a_post_with_no_reported_reach_is_not_counted_as_zero(app):
     o = signup(app, "o@x.com")
     wid = dbq(app, "SELECT id FROM workspaces", one=True)["id"]
     for i in range(4):
-        _published(app, o, f"Measured {i}", "Post", "2026-11-10", reach=1000, likes=10)
-    _published(app, o, "Not reported yet", "Post", "2026-11-11", reach=0)
+        _published(app, o, f"Measured {i}", "Post", days_ago(3), reach=1000, likes=10)
+    _published(app, o, "Not reported yet", "Post", days_ago(2), reach=0)
     with app.app_context():
         w = insights.what_works(wid)
         s = insights.summary(wid)
@@ -5435,8 +5469,8 @@ def test_one_posts_numbers_come_with_how_it_did_against_the_average(app):
     o = signup(app, "o@x.com")
     wid = dbq(app, "SELECT id FROM workspaces", one=True)["id"]
     for i in range(4):
-        _published(app, o, f"Normal {i}", "Post", "2026-11-10", reach=1000)
-    big = _published(app, o, "The good one", "Reel / Short", "2026-11-12", reach=9000, saves=55)
+        _published(app, o, f"Normal {i}", "Post", days_ago(3), reach=1000)
+    big = _published(app, o, "The good one", "Reel / Short", days_ago(1), reach=9000, saves=55)
     with app.app_context():
         one = insights.for_item(wid, big)
         many = insights.for_items(wid, [big])

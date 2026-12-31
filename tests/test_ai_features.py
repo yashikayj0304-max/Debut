@@ -240,6 +240,7 @@ def test_the_weekly_ones_are_not_offered_on_the_page(app, only):
     assert 'value="gtm_plan"' in page
 
 
+@pytest.mark.launch_only
 def test_a_free_plan_cannot_reach_the_generator_at_all(app, only):
     """AI generation is paid for everybody, so a free workspace meets the app's usual unlock page
     rather than a form it is not allowed to submit."""
@@ -359,6 +360,7 @@ def test_the_scheduled_publisher_does_not_write_captions_with_ai_by_default(app,
         assert not called, "the publisher called the API for a caption with the feature switched off"
 
 
+@pytest.mark.launch_only
 def test_a_free_workspace_never_triggers_a_paid_caption(app, monkeypatch):
     """Even with the feature on, a plan with no AI credits must not spend the server's money."""
     import autofill, views as V

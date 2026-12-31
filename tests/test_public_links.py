@@ -11,6 +11,21 @@ import re
 from conftest import dbq, dbx, signup, wid_of
 
 
+def _share_token(app, email="pub@x.com"):
+    """Build the share token the way the app does, rather than scraping it off the page.
+
+    The token is a signed (workspace id, ics_key) pair, not a stored string. Reading it back with
+    a regex over the rendered report worked until the report had enough content for the pattern to
+    match something else first - which made this test fail about one run in three, and an
+    intermittent security test is one people learn to re-run rather than read.
+    """
+    from itsdangerous import URLSafeSerializer
+    import config as C
+    ws = dbq(app, "SELECT id, ics_key FROM workspaces WHERE owner_id=(SELECT id FROM users WHERE email=?)",
+             (email,), one=True)
+    return URLSafeSerializer(C.SECRET_KEY, salt="report").dumps([ws["id"], ws["ics_key"]])
+
+
 def _owner_with_data(app, email="pub@x.com"):
     o = signup(app, email, ws="Share Co")
     dbx(app, "UPDATE users SET email_verified=1 WHERE email=?", (email,))
@@ -25,10 +40,7 @@ def _owner_with_data(app, email="pub@x.com"):
 
 def test_a_shared_report_does_not_carry_private_records(app):
     o = _owner_with_data(app)
-    page = o.get("/report").data.decode()
-    m = re.search(r"/r/[\w.\-]+", page)
-    assert m, "no share link on the report"
-    pub = app.test_client().get(m.group(0))
+    pub = app.test_client().get("/r/" + _share_token(app))
     assert pub.status_code == 200
     body = pub.data.decode()
     for secret in ("SECRETLEAD", "lead@private.com", "SECRETCLIENT", "99999", "11111"):
@@ -37,11 +49,24 @@ def test_a_shared_report_does_not_carry_private_records(app):
 
 def test_a_share_key_is_not_guessable(app):
     o = _owner_with_data(app)
-    page = o.get("/report").data.decode()
-    key = re.search(r"/r/([\w.\-]+)", page).group(1)
+    key = _share_token(app)
     assert len(key) >= 16, f"a share key of {len(key)} characters is short enough to try"
     anon = app.test_client()
-    for guess in ("1", "abc", "test", "share", key[:-1], key[:-1] + "z", key.upper() if key.islower() else key.lower()):
+    # Every guess has to actually differ from the key. "key[:-1] + z" does not when the token ends
+    # in z, which is about one run in sixty-four: the test then asked for the real link, got a 200
+    # and reported the share key as guessable. It had been failing roughly that often for months
+    # and been written off as flakiness twice.
+    # Changing the LAST character of the token proves nothing: the signature is base64, its final
+    # character carries only a couple of significant bits, and several different last characters
+    # decode to the same digest and so validate correctly. That is a property of base64, not a
+    # weakness, but it made this test fail on roughly one token in twenty and get written off as
+    # flaky twice. A character in the middle carries a full six bits, so changing one is a real
+    # mutation, and a truncated token is rejected outright.
+    mid = len(key) // 2
+    other = "b" if key[mid] == "a" else "a"
+    guesses = ("1", "abc", "test", "share", key[:-1], key[:mid] + other + key[mid + 1:], key.swapcase())
+    assert all(g != key for g in guesses), "a guess is identical to the real key, so this proves nothing"
+    for guess in guesses:
         assert anon.get(f"/r/{guess}").status_code in (403, 404), f"the guess {guess!r} opened a report"
 
 
@@ -50,14 +75,13 @@ def test_a_public_link_from_one_workspace_shows_only_that_workspace(app):
     b = signup(app, "pb@x.com", ws="Other Co")
     dbx(app, "UPDATE users SET email_verified=1 WHERE email='pb@x.com'")
     b.post("/m/content_items/save", data=dict(title="OTHERCOPOST", channel="Instagram", status="Published"))
-    key = re.search(r"/r/([\w.\-]+)", a.get("/report").data.decode()).group(1)
-    body = app.test_client().get(f"/r/{key}").data.decode()
+    body = app.test_client().get("/r/" + _share_token(app, "pa@x.com")).data.decode()
     assert "OTHERCOPOST" not in body, "one workspace's share link showed another's content"
 
 
 def test_an_anonymous_visitor_cannot_change_anything_through_a_share_link(app):
     o = _owner_with_data(app, "pc@x.com")
-    key = re.search(r"/r/([\w.\-]+)", o.get("/report").data.decode()).group(1)
+    key = _share_token(app, "pc@x.com")
     anon = app.test_client()
     before = dbq(app, "SELECT COUNT(*) c FROM content_items", one=True)["c"]
     for path in (f"/r/{key}", f"/r/{key}/save", "/m/content_items/save", "/m/leads/save"):

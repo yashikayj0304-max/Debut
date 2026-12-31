@@ -10,6 +10,28 @@ from db import q, ex
 ALL_AI = {"launch_deck", "board", "tasks", "ask", "pulse", "studio", "rewrite"}
 
 
+def pytest_configure(config):
+    config.addinivalue_line(
+        "markers",
+        "launch_only: asserts a plan lock, a credit limit or a seat limit. The prelaunch edition "
+        "deliberately has none of those, so these are skipped when APP_EDITION=prelaunch. Mark a "
+        "test with this ONLY when the thing it checks is the lock itself — never to quieten a "
+        "failure whose cause you have not read.")
+
+
+@pytest.fixture(autouse=True)
+def _skip_lock_tests_in_prelaunch(request):
+    """Run the whole suite in both editions without pretending the editions are the same.
+
+    The prelaunch edition unlocks every feature and charges nothing, so a test whose subject is
+    "this is refused on the Free plan" has nothing to assert there. Each one is marked rather
+    than filtered by filename, so the list of what does not apply is visible in the test files
+    themselves - and anything NOT marked still has to pass in both editions.
+    """
+    if C.PRELAUNCH and request.node.get_closest_marker("launch_only"):
+        pytest.skip("asserts a plan lock; the prelaunch edition has none")
+
+
 @pytest.fixture(autouse=True)
 def _ai_features_on(monkeypatch):
     """Every AI feature is on for the suite.
@@ -68,10 +90,15 @@ def app(tmp_path, monkeypatch):
     from app import create_app
     a = create_app(config={"TESTING": True, "WTF_CSRF_ENABLED": False, "RATELIMIT_ENABLED": False}, database_url=url)
     if url.startswith("postgresql"):  # start every test from a clean slate (and reset ids)
-        from modules import MODULES
-        tables = ["webhook_events", "audit_log", "ai_usage", "invites", "memberships", "board_items", "boards", "comments", "notifications", "api_keys", "feedback", "pulse_runs", "reminders", "push_subs", "kv", "workspaces", "users"] + list(MODULES)
+        # This was a hand-written list of table names, and twenty tables had been added to the app
+        # since it was written: post_stats, week_reviews, chat_messages, reactions and the rest were
+        # never cleared, so data leaked from one test into the next and the Postgres run came out
+        # with 39 failures that looked like app bugs and were not. Asking the database which tables
+        # it has cannot fall behind the database.
         with a.app_context():
-            ex("TRUNCATE " + ",".join(tables) + " RESTART IDENTITY CASCADE")
+            names = [r["tablename"] for r in q("SELECT tablename FROM pg_tables WHERE schemaname='public'")]
+            if names:
+                ex("TRUNCATE " + ",".join('"%s"' % n for n in names) + " RESTART IDENTITY CASCADE")
     if app_has_js := True:
         _js = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static", "app.js"), encoding="utf-8").read()
 
@@ -93,6 +120,58 @@ def mails(monkeypatch):
     box = []
     monkeypatch.setattr(S, "send_email", lambda to, subject, body: box.append((to, subject, body)) or True)
     return box
+
+
+def all_tables(app):
+    """Every table in the database, on SQLite or Postgres.
+
+    These two tests used to read sqlite_master directly, so on Postgres - the database the app
+    actually deploys to - they failed before asserting anything. The tenant-isolation audit was
+    one of them.
+    """
+    with app.app_context():
+        from db import q
+        import db as _db
+        # db.IS_PG is set when the engine is built, so it is true for the database this app is
+        # actually using. config.DATABASE_URL is not: the tests pass the URL to create_app and
+        # never touch the config value, so branching on it sent Postgres runs to sqlite_master.
+        if _db.IS_PG:
+            return [r["tablename"] for r in q("SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename")]
+        return [r["name"] for r in q("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
+
+
+def columns_of(app, table):
+    """Column names of one table, on SQLite or Postgres.
+
+    `PRAGMA table_info(...)` is SQLite's own and is a syntax error on Postgres, which is how the
+    tenant-isolation audit came to be SQLite-only without anyone noticing.
+    """
+    with app.app_context():
+        from db import q
+        import db as _db
+        if _db.IS_PG:
+            # Same shape as PRAGMA table_info, so callers do not care which database they are on.
+            return [dict(name=r["column_name"], type=r["data_type"],
+                         notnull=1 if r["is_nullable"] == "NO" else 0, dflt_value=r["column_default"])
+                    for r in q("SELECT column_name, data_type, is_nullable, column_default "
+                               "FROM information_schema.columns WHERE table_schema='public' AND table_name=? "
+                               "ORDER BY ordinal_position", (table,))]
+        return [dict(name=r["name"], type=r["type"], notnull=r["notnull"], dflt_value=r["dflt_value"])
+                for r in q(f"PRAGMA table_info({table})")]
+
+
+def days_ago(n):
+    """An ISO date n days before the (frozen, shiftable) clock.
+
+    Tests used to write "2026-11-10" and mean "a few days ago". That is true for about a fortnight
+    and then the post falls outside whatever window the page looks at, so the test fails on a day
+    nobody is looking rather than on the day the mistake was made. SHIFT_DAYS in CI finds these.
+    """
+    return (S.today() - dt.timedelta(days=n)).isoformat()
+
+
+def days_ahead(n):
+    return (S.today() + dt.timedelta(days=n)).isoformat()
 
 
 def dbq(app, sql, args=(), one=False):

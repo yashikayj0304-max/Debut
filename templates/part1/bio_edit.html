@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block title %}Get leads from Instagram — {{ C.APP_NAME }}{% endblock %}{% block body %}
 <div style="max-width:760px;margin:0 auto">
 <p class="muted" style="margin:0"><a href="{{ url_for('m_list', key='leads') }}">← Leads</a></p><h1>🔗 Get leads from Instagram</h1>
-<p class="muted" style="margin:-6px 0 14px"><b>What is this?</b> Instagram (and TikTok, YouTube) let you put only <b>one</b> link in your profile. This page is that one link: when someone taps it, they see a small page with all your buttons (shop, WhatsApp, offer). Debut counts every visit and tap, and messages arrive in Leads. Also called “link in bio”.</p>
+<p class="muted" style="margin:-6px 0 14px">Instagram allows <b>one</b> link in your profile. This is that link: a small page with all your buttons — shop, WhatsApp, your offer. Visits and taps are counted, and messages land in Leads.</p>
 <div class="bio-steps"><div><i>1</i><b>Add your links</b><small>Shop, WhatsApp, offer. Fill the boxes below.</small></div><div><i>2</i><b>Copy your address</b><small>Or print the QR code for packaging and posters.</small></div><div><i>3</i><b>Paste it in Instagram</b><small>Profile → Edit profile → Links.</small></div></div>
 {% if "127.0.0.1" in pub or "localhost" in pub %}<div class="banner">This address only works on this computer. Once Debut is deployed online (see DEPLOY.md), set <b>APP_URL</b> to your real website and this link will work from anywhere, including Instagram.</div>{% endif %}
 <div class="card bio-link"><img src="{{ url_for('bio.qr', slug=slug) }}" alt="QR code for your page" width="96" height="96">

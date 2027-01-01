@@ -22,13 +22,21 @@
     {% if r['notes'] %}<div style="white-space:pre-wrap;margin-top:6px">{{ r['notes'] }}</div>{% endif %}
   </div>
   <div class="st-row">
-    {# Building it happens inside their own workspace, with the same deck builder the customer
-       used to have: open the workspace first, then the builder. #}
+    {# Two different doors, on purpose. "Look" is the read-only support view. "Build it" is the
+       one that can write: it switches you into their workspace with writing allowed, marks the
+       request started, and puts a banner on every page so you cannot forget whose account you
+       are in. Until this existed, "Open the builder" led to a page whose every save was refused,
+       because support view blocks writes and nothing said so. #}
     <form method="post" action="{{ url_for('admin.support', wid=r['workspace_id']) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button class="btn ghost sm">Open their workspace</button>
+      <button class="btn ghost sm">Look (read-only)</button>
     </form>
-    {% if work %}<a class="btn ghost sm" href="{{ url_for('studio.launch_deck', build=1) }}">Open the builder</a>{% endif %}
+    {% if work %}
+    <form method="post" action="{{ url_for('admin.fulfil', wid=r['workspace_id']) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn sm">✍️ Build it</button>
+    </form>
+    {% endif %}
     {% for s, label in [('working', 'Started'), ('done', 'Delivered'), ('new', 'Back to waiting')] %}
       {% if r['status'] != s %}
       <form method="post" action="{{ url_for('admin.deck_queue_status', rid=r['id']) }}">

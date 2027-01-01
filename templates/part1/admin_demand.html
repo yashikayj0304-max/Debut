@@ -14,6 +14,22 @@
 </tbody></table>
 </div>
 
+{% if pages %}
+<h2 class="tpl-h" style="margin-top:22px">Pages, by thumb</h2>
+<p class="muted">Sorted by dislikes first, because that is the column with somewhere to go. A page three people pressed 👎 on is a page to open and look at.</p>
+<div class="card"><table><thead><tr><th>Page</th><th>👍</th><th>👎</th></tr></thead><tbody>
+{% for p in pages %}<tr><td><a href="{{ p.page }}">{{ p.page }}</a></td><td>{{ p.up or '' }}</td><td><b>{{ p.down or '' }}</b></td></tr>{% endfor %}
+</tbody></table></div>
+{% endif %}
+
+{% if gripes %}
+<h2 class="tpl-h" style="margin-top:22px">…and what they said was wrong</h2>
+{% for r in gripes %}
+<div class="card"><div class="tag">{{ r['wname'] }} · on {{ r['page'] }} · {{ r['created_at']|string|truncate(16, True, '') }}</div>
+  <div style="white-space:pre-wrap;margin-top:6px">{{ r['message'] }}</div></div>
+{% endfor %}
+{% endif %}
+
 {% if notes %}
 <h2 class="tpl-h" style="margin-top:22px">…and what they said while asking</h2>
 {% for r in notes %}

@@ -175,12 +175,30 @@ DECK_PRICE = max(0, int(env("DECK_PRICE", "50") or 0))
 #
 # Switching is one environment variable and a restart. No data is converted either way: a
 # workspace keeps its plan row throughout, it is simply not enforced in the prelaunch edition.
-APP_EDITION = (env("APP_EDITION", "launch") or "launch").strip().lower()
+def _edition_from_file():
+    """The edition named by the EDITION file sitting next to this one, if there is one.
+
+    This is what makes "the prelaunch version" a thing you can download and deploy, rather than
+    a setting you have to remember to add in Render and could forget, mistype, or lose when a
+    service is recreated. The file is one word. The environment variable still wins where it is
+    set, so an existing deployment behaves exactly as it did before this existed.
+    """
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "EDITION"),
+                  encoding="utf-8") as fh:
+            return fh.read().strip().lower()
+    except Exception:
+        return ""
+
+
+APP_EDITION = (env("APP_EDITION") or _edition_from_file() or "launch").strip().lower()
 if APP_EDITION not in ("prelaunch", "launch"):
     APP_EDITION = "launch"
 PRELAUNCH = APP_EDITION == "prelaunch"
-if PRELAUNCH:
-    DECK_PRICE = 0            # nothing is charged in the prelaunch edition, whatever is set
+# DECK_PRICE is deliberately NOT forced to 0 in the prelaunch edition. The app being free is not
+# the same as everything being free: the launch plan is a person's afternoon either way, and what
+# somebody will actually pay ₹50 for is the one piece of evidence a free trial can never give
+# you. Everybody says yes to free. Set DECK_PRICE=0 if you want it free as well.
 
 # Of the AI Studio's tasks, these are NOT generated per customer. Each one gives the same answer to
 # everybody in an industry — the market, the trends, the news, a festival calendar, who the buyer

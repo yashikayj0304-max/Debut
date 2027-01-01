@@ -1,0 +1,27 @@
+{# "Coming soon", said where the feature actually lives.
+
+   A separate What's coming page is good for browsing, but nobody browses it at the moment they
+   reach for a thing and it is not there. That moment is the one worth catching: it is when they
+   know exactly why they wanted it. So this strip goes at the top of the page the feature lives
+   on, says the same honest reason, and carries the same one-tap "I want this".
+
+   Use: {% include "_soon.html" with context %} after setting soon_key, e.g.
+        {% set soon_key = "autopost" %}{% include "_soon.html" %}
+   Renders nothing outside the prelaunch edition, and nothing for an unknown key. #}
+{% if C.PRELAUNCH and soon_key %}
+{% set it = SOON.get(soon_key) %}
+{% if it %}
+<div class="card soon-strip">
+  <b>{{ it.icon }} {{ it.label }} — coming soon</b>
+  <p class="muted" style="margin:6px 0 4px">{{ it.what }}</p>
+  <p class="muted" style="margin:0 0 10px;font-size:13px"><b>Why not yet:</b> {{ it.why }}</p>
+  <form method="post" action="{{ url_for('coming_soon_want', key=soon_key) }}" class="st-row">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ request.path }}">
+    {% if soon_key in (soon_mine or []) %}<button class="btn sm">✓ On your list</button>
+    {% else %}<button class="btn ghost sm">I want this</button>{% endif %}
+    <a class="linkbtn" href="{{ url_for('coming_soon') }}">Everything that's coming →</a>
+  </form>
+</div>
+{% endif %}
+{% endif %}

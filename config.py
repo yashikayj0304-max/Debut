@@ -195,6 +195,25 @@ APP_EDITION = (env("APP_EDITION") or _edition_from_file() or "launch").strip().l
 if APP_EDITION not in ("prelaunch", "launch"):
     APP_EDITION = "launch"
 PRELAUNCH = APP_EDITION == "prelaunch"
+
+# The launch deck must not be left pointing at an API that cannot answer.
+#
+# LAUNCH_DECK_MODE is read far above, before the edition is known, and it defaults to "auto".
+# That was fine while the edition was an environment variable set from deploy/env-prelaunch.txt,
+# which sets LAUNCH_DECK_MODE=service alongside it. It stopped being fine the moment the EDITION
+# file became the switch: a deployment that changes one word in a file and sets no variables got
+# the prelaunch edition with the deck still in auto, calling an API it has no key for. The
+# headline feature would fail for the first person who pressed it.
+#
+# So: work the deck out again now that the edition and the key are both known. An explicit
+# LAUNCH_DECK_MODE still wins in every case - this only decides what happens when nobody said.
+if "LAUNCH_DECK_MODE" not in os.environ or not (os.environ.get("LAUNCH_DECK_MODE") or "").strip():
+    if PRELAUNCH or not ANTHROPIC_API_KEY:
+        # Nothing to generate with, either because this edition has no billing behind it or
+        # because there is no key. A request queue a person fulfils works; a dead button does not.
+        LAUNCH_DECK_MODE = "service"
+        DECK_SERVICE = True
+
 # DECK_PRICE is deliberately NOT forced to 0 in the prelaunch edition. The app being free is not
 # the same as everything being free: the launch plan is a person's afternoon either way, and what
 # somebody will actually pay ₹50 for is the one piece of evidence a free trial can never give
@@ -306,16 +325,25 @@ PRELAUNCH_PLAN = dict(name="Early access", price=0, seats=10, clients=10, watch=
 
 
 # ---- pricing cards: each plan shows what it ADDS over the one below, so the next step up is easy to see
-FEATURE_LABELS = [("ai", "AI Studio drafts"),
-                  # In service mode a person builds the plan, so the pricing card has to promise
-                  # that and not a button. Selling "build it yourself" while the page asks them to
-                  # wait is the quickest way to a refund.
-                  ("launch_deck", f"Your launch plan built for you, {DECK_SLA}: 15 dated posts, carousels, reels and stories with captions"
-                   if DECK_SERVICE else
-                   "Complete Launch Deck: 15 dated posts, carousels, reels and stories with captions"),
-                  ("influencers", "Influencer discovery & outreach"), ("analytics", "KPI tracking & analytics"), ("import", "CSV import"),
-                  ("group", "Team hub, Lead role & approvals"), ("content_ops", "Content Ops: creator network, orders, invoices"),
-                  ("promo_events", "Promotions & events, online + offline"), ("api", "REST API & integrations")]
+def feature_labels():
+    """The plan-card feature list, with the launch-deck line matching the mode in force NOW.
+
+    This used to be a module-level list, so the deck's label was frozen at import while
+    DECK_SERVICE could still be changed afterwards - the label and the actual behaviour could
+    disagree, and a pricing card promising "build it yourself" next to a page that asks the
+    customer to wait is the quickest way to a refund.
+    """
+    return [("ai", "AI Studio drafts"),
+            ("launch_deck",
+             f"Your launch plan built for you, {DECK_SLA}: 15 dated posts, carousels, reels "
+             "and stories with captions" if DECK_SERVICE else
+             "Complete Launch Deck: 15 dated posts, carousels, reels and stories with captions"),
+            ("influencers", "Influencer discovery & outreach"),
+            ("analytics", "KPI tracking & analytics"), ("import", "CSV import"),
+            ("group", "Team hub, Lead role & approvals"),
+            ("content_ops", "Content Ops: creator network, orders, invoices"),
+            ("promo_events", "Promotions & events, online + offline"),
+            ("api", "REST API & integrations")]
 PLAN_PITCH = {"free": ("Try it, no card needed", "Need more AI, analytics or influencer tools? Starter adds them."),
               "creator": ("For creators and students", "Need analytics and influencer discovery? Starter switches them on."),
               "starter": ("For one marketer going solo", "Working with a team or clients? Team adds seats, approvals and a client portal."),
@@ -343,7 +371,7 @@ def plan_cards(cur=""):
             base_k = cur                                      # billing: compare against what the customer has now
         b = PLANS[base_k] if base_k else None
         adds = []
-        for f, label in FEATURE_LABELS:
+        for f, label in feature_labels():
             if f in p["features"] and (b is None or f not in b["features"]):
                 adds.append(label)
         if p["clients"] and (b is None or not b["clients"]):
@@ -369,7 +397,7 @@ def plan_matrix():
             ("records", "Items"), ("boards", "Mood boards"), ("watch", "Market Pulse topics"))]
     rows = [(l, [("—" if v == "0" else v) for v in vals]) for l, vals in rows]
     rows.insert(0, ("Price per month", ["Free" if PLANS[k]["price"] == 0 else ("Ask us" if k in HIDDEN_PRICE else f"₹{PLANS[k]['price']:,}") for k in PLAN_ORDER]))
-    rows += [(label, ["✓" if f in PLANS[k]["features"] else "—" for k in PLAN_ORDER]) for f, label in FEATURE_LABELS]
+    rows += [(label, ["✓" if f in PLANS[k]["features"] else "—" for k in PLAN_ORDER]) for f, label in feature_labels()]
     return rows
 AI_COST = {"calendar": 3, "gtm_plan": 2, "report": 2, "event_plan": 2, "blog": 2, "competitor": 2, "pulse_brief": 2, "research_market": 2, "research_competitor": 2, "research_trends": 2,
            "problem_assessment": 2, "ask_debut": 1, "studio": 2, "deck": 4, "board": 4, "caption": 1}

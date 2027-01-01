@@ -14,6 +14,48 @@
 </tbody></table>
 </div>
 
+<h2 class="tpl-h" style="margin-top:22px">What it would be worth to them</h2>
+<p class="muted">{{ n_price }} answered. One answer per workspace — a second thought replaces the
+first, so these are people, not clicks. Read the low answers, not the high ones: somebody who
+says "I would not pay for this" and writes why has told you more than three optimists.</p>
+{% set ptop = (price | map(attribute='n') | max) or 1 %}
+<div class="card">
+<table><thead><tr><th>Band</th><th style="width:55%"></th><th>People</th></tr></thead><tbody>
+{% for b in price %}
+<tr><td>{{ b.band }}</td>
+  <td><div class="dm-bar"><i style="width:{{ (100 * b.n / ptop)|round|int }}%"></i></div></td>
+  <td><b>{{ b.n }}</b></td></tr>
+{% endfor %}
+</tbody></table>
+</div>
+{% if whys %}
+{% for r in whys %}
+<div class="card"><div class="tag">{{ r['wname'] }} · {{ r['industry'] or 'general' }} · {{ r['created_at']|string|truncate(16, True, '') }}</div>
+  <div style="white-space:pre-wrap;margin-top:6px">{{ r['message'] }}</div></div>
+{% endfor %}
+{% endif %}
+
+<h2 class="tpl-h" style="margin-top:22px">The ten-minute check-in</h2>
+<p class="muted">{{ n_checkin }} answered. "Managed it" is the closest thing here to a real
+number: someone who came to do something and did not manage it is the entire reason this
+edition exists. Open what they came for and try it yourself.</p>
+{% set ctop = (checkin | map(attribute='n') | max) or 1 %}
+<div class="card">
+<table><thead><tr><th>Managed what they came for</th><th style="width:55%"></th><th>People</th></tr></thead><tbody>
+{% for c in checkin %}
+<tr><td>{{ {'yes': 'Yes', 'partly': 'Partly', 'no': 'No'}[c.answer] }}</td>
+  <td><div class="dm-bar"><i style="width:{{ (100 * c.n / ctop)|round|int }}%"></i></div></td>
+  <td><b>{{ c.n }}</b></td></tr>
+{% endfor %}
+</tbody></table>
+</div>
+{% if checkin_said %}
+{% for r in checkin_said %}
+<div class="card"><div class="tag">{{ r['wname'] }} · {{ r['industry'] or 'general' }} · {{ r['email'] }} · {{ r['created_at']|string|truncate(16, True, '') }}</div>
+  <div style="white-space:pre-wrap;margin-top:6px">{{ r['message'] }}</div></div>
+{% endfor %}
+{% endif %}
+
 {% if pages %}
 <h2 class="tpl-h" style="margin-top:22px">Pages, by thumb</h2>
 <p class="muted">Sorted by dislikes first, because that is the column with somewhere to go. A page three people pressed 👎 on is a page to open and look at.</p>

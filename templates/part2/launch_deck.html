@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% block title %}Complete Launch Deck{% endblock %}{% block body %}
 <div class="head"><h1>🎁 Complete Launch Deck <span class="pill ld-paid">Paid</span></h1></div>
-<p class="muted ld-lead">Tell us what you are launching and when. Debut builds the whole run, from the teaser a week before to the thank-you a week after: <b>15 dated pieces</b>, each with its design (reels, carousels, posts, stories) and its caption, in one deck. Edit anything, then save it once: the pieces go on your calendar, the work of making them goes into Tasks with run-up dates, and the steps around the launch go into your checklist.</p>
+<p class="muted ld-lead">Tell us what you are launching and when. You get <b>15 dated pieces</b> — reels, carousels, posts and stories, each with its caption. Save once and they go on your calendar, with the tasks and checklist around them.</p>
 {% if not cfg.paid %}<div class="card ld-lock"><b>🔒 The complete deck is on paid plans.</b> You are on <b>{{ plan_name }}</b>. You can build the deck below and see the first 3 pieces in full. <a class="btn sm" href="{{ url_for('billing.billing') }}">Unlock the full deck</a></div>{% endif %}
 <section class="card ld-form" aria-label="Your launch">
 <div class="ld-grid"><label>What are you launching?<input id="ld-name" maxlength="60" placeholder="e.g. Glow Serum" value="{{ cfg.prefill }}"></label>
@@ -17,8 +17,8 @@
 
 <section class="card" aria-label="Your real details">
 <h2 class="tpl-h">Your real details</h2>
-<p class="muted" style="max-width:66ch">Debut will never make up a price, a review, a sales figure or a discount code. Whatever you leave blank shows on the design as <b>[a placeholder in brackets]</b> for you to replace before the post goes out — so nothing untrue can reach a customer by accident.</p>
-{% if missing %}<p class="muted">Still placeholders: <b>{{ missing|join(', ')|lower }}</b>.</p>{% endif %}
+<p class="muted" style="max-width:66ch">Debut never invents a price, a review or a number. Anything you leave blank shows as <b>[brackets]</b> on the design, for you to replace. Where a box wants a list, separate items with a semicolon.</p>
+{% if missing %}<p class="muted"><b>{{ missing|length }}</b> still to fill in.</p>{% endif %}
 <details{{ ' open' if missing|length > 8 }}><summary>{{ 'Fill these in' if missing else 'Change these' }}</summary>
 <form method="post" action="{{ url_for('studio.save_facts') }}" class="stack" style="margin-top:10px">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

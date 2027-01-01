@@ -1,4 +1,5 @@
 {% extends "base.html" %}{% from "_bold.html" import bold %}{% block title %}Publishing — {{ C.APP_NAME }}{% endblock %}{% block body %}
+{% set soon_key = "autopost" %}{% include "_soon.html" %}
 <h1 class="sr-only">Publishing</h1>
 {{ bold("Post <b>without</b> opening Instagram", "Connect the account once. After that, anything you schedule goes out on its own.") }}
 

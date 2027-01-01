@@ -84,7 +84,7 @@ document.getElementById("photoModal").addEventListener("close",function(){if(win
 <div id="mb-ai" class="mb-pop" style="display:none">
 <form method="post" action="{{ url_for('board_generate', bid=b['id']) }}" enctype="multipart/form-data">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-<p class="muted" style="margin:0 0 8px;max-width:46ch">Deb builds a wall from what it already knows about your business — a palette with real colour codes, how the words should sound, what to photograph, what to avoid, and a shot list. Everything is yours to move, change or throw away. It will not put a price or a number on the wall that you have not given it.</p>
+<p class="muted" style="margin:0 0 8px;max-width:46ch">Deb builds a wall from what it knows about your business: a palette, a tone, a shot list and what to avoid. Move or delete anything. It will not put up a number you did not give it.</p>
 <label class="sr-only" for="mb-ai-brief">What is this board for</label>
 <input id="mb-ai-brief" name="brief" maxlength="400" placeholder="What is it for? e.g. shaadi season gifting, or the new winter menu">
 <p class="muted" style="margin:10px 0 4px;max-width:46ch">Got your products in a spreadsheet? Add it and Deb builds the board around your real items, prices and dates — and pins the sheet up next to them.</p>

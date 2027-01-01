@@ -3,7 +3,7 @@
    owner who can solve it in one tap should not be made to wait for a person. The request form
    second. What they already have, last - so the page answers "where is mine?" by itself. #}
 <div class="head"><h1>🚀 Launch plans</h1></div>
-<p class="muted ld-lead">Two ways to get one. Start from a <b>ready-made plan</b> below and it is on your calendar in a tap, free, right now. Or <b>tell us what you are launching</b> and we will build the whole run around your business — your products, your dates, your words — and put it on your calendar for you.</p>
+<p class="muted ld-lead">Two ways. Start from a <b>ready-made plan</b> below — free, on your calendar in a tap. Or <b>tell us what you are launching</b> and we will build the run around your business.</p>
 
 {% if reqs and reqs[0].status != 'done' %}{% set r0 = reqs[0] %}
 <div class="card ld-req-live">
@@ -62,7 +62,7 @@
 <div class="card ld-lock"><b>🔒 Having your plan built for you is on paid plans.</b> You are on <b>{{ plan_name }}</b>. The ready-made plans above are yours either way. <a class="btn sm" href="{{ url_for('billing.billing') }}">See the plans</a></div>
 {% endif %}
 <section class="card ld-form" aria-label="Ask for a launch plan">
-  <p class="muted" style="max-width:66ch;margin:0 0 12px">A person reads this, builds the run around your actual business and puts it on your calendar — every piece dated, with its design and its caption, plus the tasks and the checklist around the launch. <b>Your plan will be with you {{ sla }}.</b>{% if price %} <b>₹{{ price }} per plan</b>, paid when you send it — nothing is charged until you do.{% endif %}</p>
+  <p class="muted" style="max-width:66ch;margin:0 0 12px">A person reads this and builds the run around your business: every piece dated, with its caption, plus the tasks and checklist. <b>With you {{ sla }}.</b>{% if price %} <b>₹{{ price }} per plan</b>, paid when you send it — nothing is charged until you do.{% endif %}</p>
   {% if demo %}<p class="muted">This is the read-only demo, so there is nobody to build a plan for. The ready-made plans above work here too — try one.</p>
   {% elif canwrite %}
   <form method="post" action="{{ url_for('studio.deck_request') }}">

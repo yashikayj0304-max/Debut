@@ -3969,6 +3969,68 @@ def coming_soon_want(key):
     return redirect(url_for("coming_soon"))
 
 
+@route("/rate-page", methods=["POST"])
+def rate_page():
+    """One tap: this page is good, or this page is not.
+
+    The wish box asks people to compose a sentence, and most people will not. A thumb costs one
+    tap and still says something useful, because it comes with the page they were on — "three
+    people disliked the calendar" is a place to look. One verdict per page per workspace, and
+    tapping the same thumb again takes it back, so nobody is stuck with a mis-tap.
+    """
+    if not C.PRELAUNCH:
+        abort(404)
+    v = (request.form.get("v") or "").strip()
+    if v not in ("up", "down"):
+        abort(400)
+    page = S.clean_text(request.form.get("page"), 200) or "/"
+    nxt = safe_next(page if page.startswith("/") else url_for("dashboard"))
+    kind = "like" if v == "up" else "dislike"
+    had = q("SELECT id, kind FROM feedback WHERE workspace_id=? AND kind IN ('like','dislike') AND page=?",
+            (W(), page), one=True)
+    if had and had["kind"] == kind:
+        ex("DELETE FROM feedback WHERE id=?", (had["id"],))
+        return redirect(nxt)
+    if had:
+        ex("DELETE FROM feedback WHERE id=?", (had["id"],))
+    ins("feedback", dict(workspace_id=W(), user_id=g.user["id"], kind=kind, page=page,
+                         message=S.clean_text(request.form.get("note"), 400) or ""))
+    S.audit(kind, page)
+    if kind == "dislike":
+        flash("Noted, thank you. If you have ten seconds: what was wrong with it?")
+    return redirect(nxt)
+
+
+@route("/checkin", methods=["POST"])
+def checkin():
+    """The three questions the pop-up asks after ten minutes of use.
+
+    Three, not ten, and two of them optional. A form that takes a minute gets answered by the
+    people who already like you, which is the sample you least need to hear from.
+    """
+    if not C.PRELAUNCH:
+        abort(404)
+    did = S.clean_text(request.form.get("did"), 300)
+    got = (request.form.get("got") or "").strip()
+    worth = S.clean_text(request.form.get("worth"), 600)
+    nxt = safe_next(S.clean_text(request.form.get("page"), 200) or url_for("dashboard"))
+    if got not in ("yes", "partly", "no", ""):
+        got = ""
+    if not (did or worth or got):
+        return redirect(nxt)
+    body = " | ".join(p for p in (
+        f"came to: {did}" if did else "",
+        f"managed it: {got}" if got else "",
+        f"worth paying for: {worth}" if worth else "") if p)
+    ins("feedback", dict(workspace_id=W(), user_id=g.user["id"], kind="checkin",
+                         page=got or "?", message=body))
+    S.audit("checkin", (did or worth)[:80])
+    S.send_email(C.SUPPORT_EMAIL, f"[{C.APP_NAME}] Check-in from {g.ws['name']}",
+                 f"{body}\n\n---\n{g.user['email']} · {g.ws['name']} · {g.ws['industry']}")
+    flash("Thank you — that is the most useful thing anyone can send us.")
+    return redirect(nxt)
+
+
 @route("/wish", methods=["POST"])
 def wish():
     """The one-line prompt on the dashboard in the prelaunch edition."""

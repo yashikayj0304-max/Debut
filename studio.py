@@ -387,23 +387,25 @@ def pack():
 # from a per-industry table. On a real post those read as a real price, a real review and a
 # real discount, which is an advertising problem before it is a trust one. Now Debut uses only
 # what the business has typed here, and shows an obvious placeholder for everything else.
+# label text is shown as-is next to each box, so it stays short: the hint about semicolons
+# lives once above the form rather than six times inside it.
 FACT_FIELDS = (
     ("prod", 80, "What you are selling", "Kulhad Gift Box"),
-    ("price", 120, "Price", "₹899;;2 kulhads + 250g masala chai"),
+    ("price", 120, "Price now; was, if on offer; what it includes", "₹899;;2 kulhads + 250g masala chai"),
     ("off", 60, "Your offer, if you have one", "Wedding-season offer"),
     ("code", 24, "Offer code", "SHAADI10"),
     ("proof", 60, "A real number you can stand behind", "300+ wedding orders"),
     ("rev", 240, "A real review, in the customer's words", "We gave these as return gifts and guests asked where we got them."),
     ("revwho", 60, "Who said it", "Ritu, Jaipur"),
     ("rating", 12, "Your star rating, if you have one", "4.8"),
-    ("feats", 200, "What is true about it, separated by ;", "Hand-thrown clay kulhads;Loose-leaf masala chai;Packed to gift"),
-    ("why", 240, "Reasons to choose you, separated by ;", "Thrown by one potter in Khurja;Chai blended for us, not bought in;We name-tag every box"),
+    ("feats", 200, "What is true about it", "Hand-thrown clay kulhads;Loose-leaf masala chai;Packed to gift"),
+    ("why", 240, "Reasons to choose you", "Thrown by one potter in Khurja;Chai blended for us, not bought in;We name-tag every box"),
     ("ask", 140, "A question customers keep asking", "Do you deliver outside Delhi?"),
     ("answer", 300, "Your answer to it", "Yes \u2014 anywhere in India, 3 to 5 days by courier."),
-    ("nums", 200, "Three real numbers, separated by ;", "300+ wedding orders;4.8★ on Google;Ships in 3 days"),
-    ("menu", 240, "Your price list, separated by ;", "Gift box - ₹899;Twin box - ₹1,599;Bulk 25+ - on request"),
-    ("steps", 240, "How ordering works, separated by ;", "Tell us how many;We confirm the date;We pack and ship;It reaches you"),
-    ("tips", 240, "Tips you would actually give, separated by ;", "Order 2 weeks before the wedding;Pick the twin box for close family;Tell us the names for the tags"),
+    ("nums", 200, "Three real numbers", "300+ wedding orders;4.8★ on Google;Ships in 3 days"),
+    ("menu", 240, "Your price list", "Gift box - ₹899;Twin box - ₹1,599;Bulk 25+ - on request"),
+    ("steps", 240, "How ordering works", "Tell us how many;We confirm the date;We pack and ship;It reaches you"),
+    ("tips", 240, "Tips you would actually give", "Order 2 weeks before the wedding;Pick the twin box for close family;Tell us the names for the tags"),
 )
 
 

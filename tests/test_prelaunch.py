@@ -11,13 +11,37 @@ import config as C
 from conftest import dbq, dbx, signup, wid_of
 
 
-def pre(monkeypatch, on=True):
+def pre(monkeypatch, on=True, price=None):
     monkeypatch.setattr(C, "PRELAUNCH", on)
     monkeypatch.setattr(C, "APP_EDITION", "prelaunch" if on else "launch")
-    monkeypatch.setattr(C, "DECK_PRICE", 0 if on else 50)
+    # The shipped default is 50 in BOTH editions: the app is free, the launch plan is not.
+    # Tests that want the free-deck shape ask for it explicitly with pre(mp, price=0).
+    monkeypatch.setattr(C, "DECK_PRICE", 50 if price is None else price)
 
 
 # ---- nothing is locked, nothing is charged -------------------------------------------------
+
+def test_the_package_decides_the_edition_and_an_env_var_still_wins(app, tmp_path, monkeypatch):
+    """"The prelaunch version" has to be something you can download and deploy, not a setting
+    you must remember to add in Render and could forget or lose when a service is recreated.
+    So an EDITION file next to config.py names it. An environment variable still overrides,
+    so nothing changes for a deployment that already sets one."""
+    import os as _os
+    import config as C2
+    # the real file that ships in this package, checked before anything is monkeypatched
+    real = _os.path.join(_os.path.dirname(_os.path.abspath(C2.__file__)), "EDITION")
+    assert _os.path.exists(real), "the package must say which edition it is"
+    assert open(real).read().strip() in ("prelaunch", "launch")
+
+    f = tmp_path / "EDITION"
+    monkeypatch.setattr(C2.os.path, "dirname", lambda _p: str(tmp_path))
+    for word, want in (("prelaunch", "prelaunch"), ("launch", "launch"),
+                       ("  PreLaunch \n", "prelaunch"), ("nonsense", "nonsense"), ("", "")):
+        f.write_text(word)
+        assert C2._edition_from_file() == want, word
+    f.unlink()
+    assert C2._edition_from_file() == ""            # no file at all is not an error
+
 
 def test_the_default_edition_is_launch(app, monkeypatch):
     """Nobody's live deployment changes because this code shipped.
@@ -64,12 +88,10 @@ def test_nothing_is_for_sale(app, monkeypatch):
     page = o.get("/billing").data.decode()
     assert "Early access" in page and "free" in page
     assert "Subscribe" not in page
-    assert C.DECK_PRICE == 0
-    # and the launch plan request takes no money
-    o.post("/launch-deck/request", data=dict(name="Glow Serum"), follow_redirects=True)
-    row = dbq(app, "SELECT * FROM deck_requests", one=True)
-    if row:                                        # only exists when service mode is also on
-        assert row["amount"] == 0 and row["paid"] == 1
+    # "Nothing is for sale" means no subscription. The launch plan still costs ₹50 here, on
+    # purpose: the app being free is not the same as everything being free, and what someone
+    # will actually pay for is the one thing a free trial can never tell you.
+    assert C.DECK_PRICE == 50
 
 
 def test_the_pricing_question_is_asked_and_only_counted_once(app, monkeypatch):
@@ -150,6 +172,59 @@ def test_the_ask_is_on_every_page_not_buried_in_a_menu(app, monkeypatch):
     o = signup(app, "pl9@x.com")
     for page in ("/app", "/calendar", "/m/tasks", "/launch-deck"):
         assert "What do you wish this did?" in o.get(page).data.decode(), page
+
+
+def test_the_launch_plan_is_still_priced_in_the_prelaunch_edition(app, monkeypatch):
+    """Free app, paid launch plan. Everybody says yes to free, so a free trial tells you nothing
+    about who would pay; this is the one question it can answer."""
+    pre(monkeypatch)
+    monkeypatch.setattr(C, "DECK_SERVICE", True)
+    monkeypatch.setattr(C, "BILLING_MODE", "demo")
+    o = signup(app, "pl-price@x.com")
+    assert f"\u20b9{C.DECK_PRICE}" in o.get("/launch-deck").data.decode()
+    o.post("/launch-deck/request", data=dict(name="Glow Serum"), follow_redirects=True)
+    row = dbq(app, "SELECT * FROM deck_requests", one=True)
+    assert row["amount"] == 50 and row["paid"] == 0 and row["status"] == "unpaid"
+
+
+def test_the_check_in_asks_three_short_questions_and_files_them(app, monkeypatch):
+    pre(monkeypatch)
+    o = signup(app, "pl-ci@x.com")
+    page = o.get("/app").data.decode()
+    assert "Can we borrow 30 seconds" in page and "ciModal" in page
+    o.post("/checkin", data=dict(did="plan next month's posts", got="partly",
+                                 worth="if it posted for me", page="/app"), follow_redirects=True)
+    row = dbq(app, "SELECT * FROM feedback WHERE kind='checkin'", one=True)
+    assert "plan next month" in row["message"] and "partly" in row["message"]
+    assert "if it posted for me" in row["message"]
+    # an empty one is not stored, and a made-up answer to the middle question is dropped
+    o.post("/checkin", data=dict(did="", got="", worth=""), follow_redirects=True)
+    assert dbq(app, "SELECT COUNT(*) c FROM feedback WHERE kind='checkin'", one=True)["c"] == 1
+    o.post("/checkin", data=dict(did="x", got="banana"), follow_redirects=True)
+    rows = dbq(app, "SELECT message FROM feedback WHERE kind='checkin' ORDER BY id DESC")
+    assert "banana" not in rows[0]["message"]
+
+
+def test_the_check_in_is_only_in_the_prelaunch_edition(app, monkeypatch):
+    pre(monkeypatch, on=False)
+    o = signup(app, "pl-ci2@x.com")
+    assert "Can we borrow 30 seconds" not in o.get("/app").data.decode()
+    assert o.post("/checkin", data=dict(did="x")).status_code == 404
+
+
+def test_the_check_in_carries_its_studio_guard(app, monkeypatch):
+    """A modal over the Create studio would cover a half-finished design, so the script refuses
+    to run there.
+
+    This asserts the guard is PRESENT, not that it works: the decision is client-side and pytest
+    never runs it. The behaviour itself is covered in the browser by sim/checkin.py, which loads
+    the studio and confirms the dialog stays shut. Naming it this way so nobody reads a green
+    tick here as proof of the behaviour.
+    """
+    pre(monkeypatch)
+    o = signup(app, "pl-ci3@x.com")
+    page = o.get("/studio").data.decode()
+    assert 'location.pathname.indexOf("/studio") === 0' in page
 
 
 def test_coming_soon_is_said_where_the_feature_lives_not_only_on_one_page(app, monkeypatch):

@@ -1,0 +1,12 @@
+# LAUNCH version — paste into Render > Environment, then restart.
+# Plans, limits and real payment all apply.
+APP_EDITION=launch
+LAUNCH_DECK_MODE=service
+DECK_SLA=within 60 minutes
+DECK_PRICE=50
+BILLING_MODE=razorpay
+RAZORPAY_KEY_ID=
+RAZORPAY_KEY_SECRET=
+RAZORPAY_WEBHOOK_SECRET=
+# The webhook is NOT optional: point payment_link.paid at /webhooks/razorpay.
+# Without it a customer pays and the request never reaches your queue.

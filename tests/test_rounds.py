@@ -584,6 +584,45 @@ def test_deb_layer_wrapped_radar_quick_tone_and_bento(app):
 
 
 # ---- regression: round of fixes (menu, bio, grid, chatbot, news, dedupe) ----
+def test_the_page_makes_one_font_request_not_two(app):
+    """The head fetched Bricolage Grotesque from two stylesheets and preconnected twice.
+
+    Two render-blocking round trips to the same host for one family. Harmless on a laptop,
+    a real wait on a phone on a slow connection - which is who this app is for.
+    """
+    o = signup(app, "font@x.com")
+    p = o.get("/app").data.decode()
+    assert p.count("fonts.googleapis.com/css2") == 1, "more than one Google Fonts stylesheet"
+    assert p.count('rel="preconnect"') == 2, "preconnect hints duplicated"
+    for wght in ("12..96,500", "12..96,600", "12..96,700", "12..96,800"):
+        assert wght in p, f"merging the requests dropped weight {wght}"
+
+
+def test_every_page_has_exactly_one_top_level_heading(app):
+    """One h1 per page, across the app, in whichever edition is running.
+
+    Caught a real one: the ten-minute check-in dialog lives in base.html, so its title was an h1
+    on every single page at once. A screen reader user would meet two top-level headings
+    everywhere. The contrast and crawl sweeps both passed it — nothing they measure was wrong.
+    """
+    o = signup(app, "h1@x.com")
+    bad = []
+    for path in ("/app", "/calendar", "/m/tasks", "/m/content_items", "/launch-deck", "/studio",
+                 "/templates", "/ideas", "/pulse", "/report", "/account", "/billing", "/team",
+                 "/moodboards", "/analytics", "/publishing", "/integrations", "/help"):
+        r = o.get(path)
+        if r.status_code != 200:
+            continue
+        body = r.data.decode()
+        # What a screen reader counts, not what the markup spells: the dashboard's title is an
+        # <h2 role="heading" aria-level="1"> for styling reasons, and that is a level-1 heading
+        # to anything that matters.
+        n = body.count("<h1") + body.count('aria-level="1"')
+        if n != 1:
+            bad.append(f"{path}: {n}")
+    assert not bad, "pages without exactly one <h1>: " + ", ".join(bad)
+
+
 def test_news_page_single_heading_and_language(app):
     o = signup(app, "news1@x.com")
     p = o.get("/pulse").data.decode()

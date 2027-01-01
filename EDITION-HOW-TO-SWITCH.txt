@@ -1,0 +1,31 @@
+WHICH VERSION THIS IS
+=====================
+
+Open the file called  EDITION  in this folder. It contains one word.
+
+    prelaunch   Everything unlocked, nothing charged, nothing to buy.
+                Features that are not ready say "coming soon" where they live,
+                with a button that records who wanted them.
+                This is the one you hand to people to get feedback.
+
+    launch      The real thing: plans, limits, and the Rs 50 per launch plan.
+
+TO SWITCH, CHANGE THAT ONE WORD
+-------------------------------
+On GitHub: open EDITION, click the pencil, replace the word, commit.
+Render redeploys by itself. That is the whole switch.
+
+Nothing is converted either way. Every workspace keeps its plan row, the
+launch-plan requests stay in your queue, and all the feedback you collected
+in the prelaunch edition is still in Admin -> What people asked for after
+you move to launch. You can switch back and forth.
+
+IF YOU SET APP_EDITION IN RENDER
+--------------------------------
+An environment variable wins over this file. If you have set APP_EDITION in
+Render's dashboard, change it there instead, or delete it so this file decides.
+
+CHECKING WHICH ONE IS LIVE
+--------------------------
+Account -> setup shows the build stamp and, under "Launch deck", which edition
+is running. Check this after any deploy.

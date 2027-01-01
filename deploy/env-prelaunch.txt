@@ -1,0 +1,10 @@
+# PRE-LAUNCH version — paste into Render > Environment, then restart.
+# Free app, ₹50 launch plan, nothing charged until you add Razorpay keys.
+APP_EDITION=prelaunch
+LAUNCH_DECK_MODE=service
+DECK_SLA=within 60 minutes
+DECK_PRICE=50
+# Leave ANTHROPIC_API_KEY unset: with no key the app never calls Anthropic and costs nothing.
+# Still set these, in both versions:
+#   SECRET_KEY, DATABASE_URL, APP_URL, COMPANY_NAME, ADMIN_EMAILS, SUPPORT_EMAIL
+#   SMTP_HOST etc. — without mail, request notifications fail silently (the badge still shows)

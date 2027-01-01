@@ -1,89 +1,104 @@
-# The two editions
+# The two versions
 
-One codebase. Which one you get is decided by environment variables on Render, and switching is
-a restart — no rebuild, no redeploy, no data migration. A workspace keeps its plan row in both,
-so you can go back and forth while you learn what you want.
+**Pre-launch** and **Launch** are two different apps to the person using them. They are one
+codebase here, and that is deliberate — see the note at the bottom.
+
+**Which one you are running is decided by the file called `EDITION`.** It contains one word:
+`prelaunch` or `launch`. Right now it says **prelaunch**, so what you download and deploy *is*
+the pre-launch version — there is no Render setting to remember, mistype, or lose when a service
+is recreated.
+
+To switch: open `EDITION` on GitHub, click the pencil, change the word, commit. Render redeploys
+by itself. (`EDITION-HOW-TO-SWITCH.txt` says the same thing next to the file.)
+
+An `APP_EDITION` environment variable still wins over the file, if you prefer to set it in
+Render — `deploy/env-prelaunch.txt` and `deploy/env-launch.txt` are ready to paste.
+
+No data is converted either way, so you can go back and forth while you learn what you want.
 
 ---
 
-## Pre-launch — the one to put in front of people now
+## PRE-LAUNCH — put this in front of people now
 
-Everything unlocked, nothing charged, nothing to buy. Built for finding out what these
-businesses actually need before you decide what to build next.
+Copy these into Render → Environment, then restart.
 
 ```
 APP_EDITION=prelaunch
 LAUNCH_DECK_MODE=service
-```
-
-That is the whole configuration. Leave `ANTHROPIC_API_KEY` unset and the app never calls
-Anthropic — your AI bill is zero, enforced by a test rather than by hoping.
-
-**What people get:** every feature, no limits anyone will meet, 27 campaign templates, 18
-ready-made launch plans, 3,009 post and reel designs, 67 mood boards, the calendar, tasks and
-checklist.
-
-**What they are told honestly:** a *What's coming* page lists the eight things that are not
-ready — Instagram posting, AI captions, paid plans, WhatsApp sending, Instagram insights, the
-API, more Indian languages, team approvals — with what each would do and why it is not on.
-
-**How you hear from them**, in order of how much I would trust it:
-
-1. **The "I want this" buttons** on that page. Unprompted, so the strongest signal. One vote per
-   workspace, and it can be taken back. The counts are deliberately **not** shown to customers:
-   "14 asked" next to one option turns an independent answer into a popularity contest.
-2. **"What do you wish this did?"** — one line, on every page, dismissible for the session.
-3. **The plan page**, which has nothing to sell and asks what Debut would be worth monthly, in
-   bands, including "I would not pay for this".
-
-All three land in **Admin → What people asked for**, ranked, with the zeros listed too. Something
-nobody reaches for is something not to build, and that is the finding most people throw away.
-
----
-
-## Launch — the real thing, when you are ready
-
-```
-APP_EDITION=launch          (or just leave it unset — this is the default)
-LAUNCH_DECK_MODE=service    (or auto, see below)
 DECK_SLA=within 60 minutes
 DECK_PRICE=50
 ```
 
-Plans, limits and the per-plan charge all apply.
+Leave `ANTHROPIC_API_KEY` unset. The app then never calls Anthropic — your AI bill is zero, and
+a test enforces that rather than hoping.
 
-### Taking the ₹50
+**Everything is free and unlocked.** Every feature, no limits anyone will meet, no plans, nothing
+to subscribe to. Not a trial that expires.
+
+**Except the launch plan, which is ₹50.** The app being free is not the same as everything being
+free, and this is the one question a free trial can never answer: everybody says yes to free.
+With no Razorpay keys set, nothing is actually charged — the request is recorded as "₹50 owing",
+the customer is told plainly that nothing was taken, and you see it in the unpaid list. So you
+learn who is willing, without moving any money. Set `DECK_PRICE=0` if you would rather it be free.
+
+**What is not ready says so, where it lives.** Publishing, Analytics and Integrations each open
+with a "coming soon" strip: what it would do, why it is not on, and an **I want this** button.
+Same on the **What's coming** page, which lists all eight.
+
+**Three ways people tell you things**, weakest to strongest:
+
+1. **👍 👎 on every page**, in the bar. One tap. It carries the page it was pressed on, so
+   "three people pressed 👎 on the calendar" is somewhere to go and look.
+2. **A pop-up after ten minutes** of actual use — three short questions, two optional. It counts
+   visible time, not an open tab, never appears over a half-finished design in the Create studio,
+   and "Later" snoozes it for two days. Answering it retires it for good.
+3. **"I want this"** on the coming-soon items. Unprompted, so the strongest signal of the three.
+
+All of it lands in **Admin → What people asked for**: features ranked by how many asked (with the
+zeros listed, because something nobody reaches for is something not to build), pages sorted by
+dislikes first, and every comment with the name of who said it.
+
+---
+
+## LAUNCH — the real thing, when you are ready
 
 ```
+APP_EDITION=launch
+LAUNCH_DECK_MODE=service
+DECK_SLA=within 60 minutes
+DECK_PRICE=50
 BILLING_MODE=razorpay
 RAZORPAY_KEY_ID=...
 RAZORPAY_KEY_SECRET=...
 RAZORPAY_WEBHOOK_SECRET=...
 ```
 
+Plans, limits and real payment all apply. `APP_EDITION` can simply be deleted — launch is the
+default.
+
 **The webhook is not optional.** Point a Razorpay webhook for `payment_link.paid` at
 `/webhooks/razorpay`. Without it a customer pays and the request never reaches your queue —
-money in, nothing happens, and you find out from an angry message. Account → setup says this on
-the page, and warns you while it is missing.
+money in, nothing happens, and you find out from an angry message. Account → setup warns you
+while it is missing.
 
-Until those are set, a request is recorded as "₹50 owing", the customer is told plainly that
-nothing was charged, and it sits in the unpaid list. Nothing is ever charged by accident on a
-server that is not set up for it.
+### Fulfilling a request
 
-### `LAUNCH_DECK_MODE`
+Admin → Launch plan queue. Three lists: **paid and waiting on you**, **asked but not paid**
+(do not build these), and **delivered**.
 
-- `service` — the customer picks a ready-made campaign or asks you to build their plan. Requests
-  land in Admin → Launch plan queue. Unpaid ones are kept out of the work list on purpose.
-- `auto` — the customer builds their own deck on the spot. Needs an API key to be worth much.
-
-To fulfil a request: open the queue, **Open their workspace**, then **Open the builder**. That is
-the same deck builder, inside their account, and it is the only place in service mode that can
-spend an API credit. A customer who guesses the URL still gets the customer view.
+- **Look (read-only)** opens their workspace to see it.
+- **✍️ Build it** opens their workspace *with writing allowed*, marks the request started, and
+  puts a banner on every page so you cannot forget whose account you are in. Entering is written
+  to their own activity log.
 
 ---
 
-## Switching
+## Why one codebase and not two
 
-Change the variables, restart. Nothing is converted. The requests already in your queue stay
-there, the plans people made stay theirs, and the pre-launch feedback is still in
-Admin → What people asked for after you have moved to the launch edition.
+Two copies would mean every fix made twice, and within a month they would disagree in ways
+neither of us could predict — you would fix a bug in the version you are looking at and ship the
+other one still broken. One codebase with a switch gives the customer two genuinely different
+apps and gives you one thing to maintain.
+
+If you want both live at once, run **two Render services from the same repo** with different
+environment variables. Two URLs, two experiences, one place to fix anything.

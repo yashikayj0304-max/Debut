@@ -98,9 +98,20 @@ def demand():
     notes = q("SELECT f.*, w.name AS wname, w.industry, u.email FROM feedback f "
               "LEFT JOIN workspaces w ON w.id=f.workspace_id LEFT JOIN users u ON u.id=f.user_id "
               "WHERE f.kind='want' AND f.message NOT LIKE 'Wants: %' ORDER BY f.id DESC LIMIT 100")
-    active = q("SELECT COUNT(DISTINCT workspace_id) c FROM feedback WHERE kind IN ('want','wish')",
-               one=True)["c"]
+    # Thumbs, per page. The most useful column is the dislikes: a page three people pressed 👎 on
+    # is somewhere to go and look, which a satisfaction score never tells you.
+    rate = {}
+    for r in q("SELECT page, kind, COUNT(*) c FROM feedback WHERE kind IN ('like','dislike') "
+               "GROUP BY page, kind"):
+        row = rate.setdefault(r["page"], {"page": r["page"], "up": 0, "down": 0})
+        row["up" if r["kind"] == "like" else "down"] = r["c"]
+    pages = sorted(rate.values(), key=lambda x: (-x["down"], -x["up"]))
+    gripes = q("SELECT f.*, w.name AS wname FROM feedback f LEFT JOIN workspaces w ON w.id=f.workspace_id "
+               "WHERE f.kind='dislike' AND f.message<>'' ORDER BY f.id DESC LIMIT 60")
+    active = q("SELECT COUNT(DISTINCT workspace_id) c FROM feedback "
+               "WHERE kind IN ('want','wish','like','dislike','price')", one=True)["c"]
     return render_template("admin_demand.html", ranked=ranked, wishes=wishes, notes=notes,
+                           pages=pages, gripes=gripes,
                            active=active, edition=C.APP_EDITION,
                            n_ws=q("SELECT COUNT(*) c FROM workspaces", one=True)["c"])
 
@@ -159,7 +170,35 @@ def support(wid):
 @bp.route("/exit-support", methods=["POST"])
 def exit_support():
     session.pop("support_ws", None)
+    session.pop("fulfil_ws", None)
     return redirect(url_for("admin.index"))
+
+
+@bp.route("/ws/<int:wid>/fulfil", methods=["POST"])
+def fulfil(wid):
+    """Enter a customer's workspace to BUILD the thing they asked for, with writing allowed.
+
+    Support view is read-only on purpose, and it should stay that way: looking at someone's
+    account to answer a question is not the same as changing it. But fulfilling a paid request
+    means writing a launch plan into their calendar, and until this existed the queue's "Open the
+    builder" button led somewhere that refused every save - the deck was built, the save was
+    forbidden, and nothing said why.
+
+    So this is the separate, deliberate door. It is only open where there is a request to work
+    on, it says so in a banner on every page, and entering is written to the customer's own
+    activity log where they can see it.
+    """
+    q("SELECT 1 FROM workspaces WHERE id=?", (wid,), one=True) or abort(404)
+    want = q("SELECT id FROM deck_requests WHERE workspace_id=? AND status IN ('new','working')",
+             (wid,), one=True)
+    if not want:
+        flash("Nothing is waiting for that workspace. Open it in support view to look around.")
+        return redirect(url_for("admin.deck_queue"))
+    session.pop("support_ws", None)
+    session["fulfil_ws"] = wid
+    ex("UPDATE deck_requests SET status='working' WHERE id=?", (want["id"],))
+    S.audit("admin_fulfil_start", g.user["email"], wid=wid)
+    return redirect(url_for("studio.launch_deck", build=1))
 
 
 @bp.route("/user/<int:uid>/verify", methods=["POST"])

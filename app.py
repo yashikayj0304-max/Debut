@@ -30,7 +30,7 @@ class SafeInt(IntegerConverter):
 MARKETING = {"features", "templates_gallery", "pricing", "terms", "privacy", "data_deletion", "contact", "refunds", "changelog", "about", "channels_page"}
 PUBLIC = {"media", "bio.public", "bio.go", "bio.qr", "bio.review_go", "bio.review_qr", "data_deletion", "cron_morning", "cron_evening", "auth.demo_exit", "about", "channels_page", "healthz", "agency_enquiry", "templates_gallery", "features", "demo", "changelog", "survey.public", "survey.submit", "board_public", "board_public_img", "studio.plan_public", "landing", "pricing", "terms", "privacy", "health", "robots", "static", "auth.login", "auth.login_2fa", "auth.login_pin", "auth.signup", "auth.forgot", "auth.reset",
           "auth.verify", "auth.invite", "apply_form", "billing.webhook", "ics_feed", "lead_form", "lead_hook", "report_public", "manifest", "service_worker", "offline", "unsubscribe", "contact", "refunds", "sitemap", "manual"}
-VIEWER_WRITE_OK = {"deb.set_tone", "tm.send", "tm.send_channel", "tm.channel", "tm.new_channel", "tm.react", "tm.pin", "tm.delete_msg", "tm.share", "tm.cancel", "tm.access_request", "auth.logout", "auth.switch_ws", "admin.exit_support", "admin.support", "ws.account_profile", "ws.account_password", "ws.account_verify",
+VIEWER_WRITE_OK = {"admin.fulfil", "deb.set_tone", "tm.send", "tm.send_channel", "tm.channel", "tm.new_channel", "tm.react", "tm.pin", "tm.delete_msg", "tm.share", "tm.cancel", "tm.access_request", "auth.logout", "auth.switch_ws", "admin.exit_support", "admin.support", "ws.account_profile", "ws.account_password", "ws.account_verify",
                    "ws.twofa_enable", "ws.twofa_disable", "ws.account_digest", "comment_add", "comment_delete", "notifications_read", "feedback", "ws.onboarded"}
 CLIENT_OK = {"push_key", "push_subscribe", "push_unsubscribe", "push_test", "dashboard", "portal", "portal_item", "portal_decide", "portal_comment", "notifications", "notifications_recent", "notifications_read", "notification_open", "feedback", "help_centre", "auth.logout", "auth.switch_ws",
              "ws.account", "ws.account_profile", "ws.account_password", "ws.account_verify", "ws.twofa", "ws.twofa_enable", "ws.twofa_disable", "ws.onboarded"}
@@ -186,7 +186,7 @@ def create_app(config=None, init=True, database_url=None):
     @app.before_request
     def guard():
         g.user = g.ws = g.role = None
-        g.plan, g.plan_key, g.memberships, g.support = C.PLANS["free"], "free", [], False
+        g.plan, g.plan_key, g.memberships, g.support, g.fulfil = C.PLANS["free"], "free", [], False, False
         if request.endpoint == "static" or (request.endpoint or "").startswith("api."):   # the API authenticates itself with keys
             return
         uid = session.get("uid")
@@ -211,6 +211,17 @@ def create_app(config=None, init=True, database_url=None):
                     g.ws, g.role, g.support = ws, "viewer", True
                     g.plan_key = S.plan_key(ws)
                     g.plan = S.plan_of(g.ws)
+            # Fulfil mode: the same workspace switch, but writing allowed, because building the
+            # launch plan somebody paid for means writing it into their calendar. Deliberately a
+            # different door from support view, which stays read-only - see admin.fulfil. The
+            # banner in base.html makes it impossible to be in here and not notice.
+            ful = session.get("fulfil_ws")
+            if ful and S.is_platform_admin(g.user):
+                ws = q("SELECT * FROM workspaces WHERE id=?", (ful,), one=True)
+                if ws:
+                    g.ws, g.role, g.support, g.fulfil = ws, "admin", False, True
+                    g.plan_key = S.plan_key(ws)
+                    g.plan = S.plan_of(g.ws)
         ep = request.endpoint
         if C.MAINTENANCE and ep not in ("health", "billing.webhook", "manifest", "service_worker", "auth.login", "auth.login_2fa", "auth.login_pin", "auth.logout") and not S.is_platform_admin(g.user):
             return render_template("error.html", code=503, msg=f"{C.APP_NAME} is being updated and will be back in a few minutes. Your data is safe.", bare=True), 503
@@ -224,7 +235,10 @@ def create_app(config=None, init=True, database_url=None):
             return None if ep in ("auth.new_workspace", "auth.switch_ws") else redirect(url_for("auth.new_workspace"))
         write = request.method in ("POST", "PUT", "PATCH", "DELETE")
         key = (request.view_args or {}).get("key")
-        if g.support and write and ep not in ("admin.exit_support", "admin.support", "auth.logout", "auth.switch_ws"):
+        # admin.fulfil belongs on this list: it is the POST that LEAVES support view for the
+        # writable one, so blocking it meant you could never get from "Look" to "Build it"
+        # without backing out first, and the button just 403'd.
+        if g.support and write and ep not in ("admin.exit_support", "admin.support", "admin.fulfil", "auth.logout", "auth.switch_ws"):
             return _forbidden()
         if write and ep != "auth.logout" and (g.user["email"] or "").endswith("@demo.debut.invalid"):
             if ep == "studio.draft":
@@ -346,7 +360,7 @@ def create_app(config=None, init=True, database_url=None):
 
     @app.context_processor
     def ctx():
-        d = dict(ASSET_V=_asset_v(), HINTS=M_HINTS, C=C, S_app_url=S.app_url, user=g.get("user"), ws=g.get("ws"), role=g.get("role"), plan=g.get("plan"), memberships=g.get("memberships", []), media=S.media_url, NAV=OrderedDict(), bare=False, today=S.today().isoformat(), trial_left=None, plan_key="free", on_free=False, lapsed=False, unread=0, is_admin=False, admin_needs_2fa=False, brand=None, support=g.get("support", False), TEAM_MANAGERS=C.TEAM_MANAGERS, industry=None, ESSENTIALS=[], ESS_LV={}, ESS_TEAM=[], TOOLS=[], HUBS=[], HUB_CUR=None, HUB_TABS=[], NAV_TAG={})
+        d = dict(ASSET_V=_asset_v(), HINTS=M_HINTS, C=C, S_app_url=S.app_url, user=g.get("user"), ws=g.get("ws"), role=g.get("role"), plan=g.get("plan"), memberships=g.get("memberships", []), media=S.media_url, NAV=OrderedDict(), bare=False, today=S.today().isoformat(), trial_left=None, plan_key="free", on_free=False, lapsed=False, unread=0, is_admin=False, admin_needs_2fa=False, brand=None, support=g.get("support", False), fulfil=g.get("fulfil", False), TEAM_MANAGERS=C.TEAM_MANAGERS, industry=None, ESSENTIALS=[], ESS_LV={}, ESS_TEAM=[], TOOLS=[], HUBS=[], HUB_CUR=None, HUB_TABS=[], NAV_TAG={})
         if g.get("user") and g.get("ws"):
             d["trial_left"] = S.trial_days_left(g.ws)
             d["plan_key"] = g.plan_key
@@ -378,6 +392,27 @@ def create_app(config=None, init=True, database_url=None):
             d["admin_needs_2fa"] = bool(g.user["email_verified"]) and g.user["email"] in C.ADMIN_EMAILS and not d["is_admin"]
             # How many paid launch plans are waiting, for the sidebar badge. Only queried for the
             # handful of platform admins, never for a customer, and never allowed to break a page.
+            # What is not ready, available to every template so a page can say "coming soon" where the
+            # feature lives rather than only on the What's coming page, plus which ones this
+            # workspace has already asked for so the button reads back correctly.
+            if C.PRELAUNCH:
+                import comingsoon as _CS
+                d["SOON"] = _CS.BY_KEY
+                try:
+                    from db import q as _q2
+                    d["soon_mine"] = [r["page"] for r in _q2(
+                        "SELECT page FROM feedback WHERE workspace_id=? AND kind='want'", (g.ws["id"],))]
+                except Exception:
+                    d["soon_mine"] = []
+                # which way this workspace already rated the page being shown, so the
+                # thumb reads back as pressed instead of looking untouched.
+                try:
+                    from db import q as _q3
+                    _r = _q3("SELECT kind FROM feedback WHERE workspace_id=? AND kind IN ('like','dislike') AND page=?",
+                             (g.ws["id"], request.path), one=True)
+                    d["my_rating"] = {"like": "up", "dislike": "down"}.get((_r or {}).get("kind"), "")
+                except Exception:
+                    d["my_rating"] = ""
             d["deck_waiting"] = 0
             if d["is_admin"]:
                 try:

@@ -20,6 +20,25 @@ def pytest_configure(config):
 
 
 @pytest.fixture(autouse=True)
+def _deck_mode_is_explicit(monkeypatch):
+    """Pin the launch deck to auto for every test unless the test says otherwise.
+
+    Until the deck's mode was tied to the edition, the suite inherited whatever config resolved
+    at import, so the same test exercised the builder under one edition and the request queue
+    under another. That is how two dozen AI tests came to pass in the prelaunch edition: they
+    were quietly testing a configuration that will never be deployed, because prelaunch with a
+    live generator is the broken combination, not a supported one.
+
+    Tests that want the queue ask for it (service(monkeypatch) / pre(monkeypatch)). Whether auto
+    is the right DEFAULT is settled in test_prelaunch.py, in a fresh interpreter per case --
+    config resolves it once at import, so asserting it in-process only reads this fixture back.
+    """
+    import config as C
+    monkeypatch.setattr(C, "DECK_SERVICE", False)
+    monkeypatch.setattr(C, "LAUNCH_DECK_MODE", "auto")
+
+
+@pytest.fixture(autouse=True)
 def _skip_lock_tests_in_prelaunch(request):
     """Run the whole suite in both editions without pretending the editions are the same.
 

@@ -42,8 +42,10 @@ def paid(app, email):
 
 # ---- the mode switch itself ---------------------------------------------------------------
 
-def test_auto_mode_is_the_default_and_still_builds_on_the_spot(app):
-    assert C.LAUNCH_DECK_MODE == "auto" and not C.DECK_SERVICE
+def test_auto_mode_still_builds_on_the_spot(app, monkeypatch):
+    # Set explicitly. What the default RESOLVES to, across editions and with or without a key,
+    # is checked in test_prelaunch.py with a fresh interpreter per case.
+    service(monkeypatch, on=False)
     o = signup(app, "dsv-auto@x.com")
     page = o.get("/launch-deck").data.decode()
     assert "Build my deck" in page                       # the builder, untouched
@@ -410,10 +412,10 @@ def test_the_owner_sees_a_count_wherever_they_are_and_a_customer_never_does(app,
 FIVE = ("gtm_plan", "competitor", "report", "event_plan", "problem_assessment")
 
 
-def test_auto_mode_still_generates_the_five(app):
+def test_auto_mode_still_generates_the_five(app, monkeypatch):
     """They are the only other places in the app a customer can spend money, so what they do in
     each mode is worth pinning down. In auto mode the endpoint reaches the paywall, not a refusal."""
-    assert not C.DECK_SERVICE
+    service(monkeypatch, on=False)
     o = signup(app, "five-auto@x.com")
     paid(app, "five-auto@x.com")
     r = o.post("/api/ai", json=dict(task="gtm_plan", product="Glow Serum"))
@@ -629,3 +631,20 @@ def test_setup_page_says_which_mode_is_on(app, monkeypatch):
         assert "Self-serve" in SC._deck_mode()["detail"]
         monkeypatch.setattr(C, "DECK_SERVICE", True)
         assert C.DECK_SLA in SC._deck_mode()["detail"]
+
+
+def test_the_pricing_card_describes_the_mode_actually_in_force(app, monkeypatch):
+    """The deck's label used to be frozen at import while the mode could change afterwards.
+
+    A plan card promising "Complete Launch Deck" - press a button, get a deck - beside an app
+    that instead asks the customer to wait an hour is a refund waiting to happen, and it is the
+    kind of mismatch nobody notices because each half is correct on its own.
+    """
+    service(monkeypatch, on=False)
+    labels = dict(C.feature_labels())
+    assert labels["launch_deck"].startswith("Complete Launch Deck")
+
+    service(monkeypatch, on=True)
+    labels = dict(C.feature_labels())
+    assert "built for you" in labels["launch_deck"] and C.DECK_SLA in labels["launch_deck"]
+    assert "Complete Launch Deck" not in labels["launch_deck"]

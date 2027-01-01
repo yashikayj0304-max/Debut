@@ -7,6 +7,8 @@ ready says so, and what people reach for is recorded where it can be read back.
 The launch edition is the default and must be completely unaffected — every test below that
 checks "not in prelaunch" is really checking that the switch is a switch and not a rewrite.
 """
+import os
+
 import config as C
 from conftest import dbq, dbx, signup, wid_of
 
@@ -334,3 +336,61 @@ def test_none_of_this_exists_in_the_launch_edition(app, monkeypatch):
     import services as S
     with app.app_context():
         assert S.plan_key(dbq(app, "SELECT * FROM workspaces", one=True)) == "free"
+
+
+# ---- the public pricing page, and the deck's mode ------------------------------------------
+
+def test_the_public_pricing_page_sells_nothing_in_prelaunch(app, monkeypatch):
+    """/billing was converted for this edition and /pricing was not.
+
+    /pricing needs no login: it is the one page a stranger reads before deciding whether to
+    sign up. It was still showing five plans with prices and a monthly AI credit allowance,
+    in an edition where nothing is locked, nothing is charged and no credit can be spent.
+    """
+    pre(monkeypatch)
+    p = app.test_client().get("/pricing").data.decode()
+    # match the rendered price, not a bare "999": the page inlines CSS with z-index:9999
+    assert "\u20b9999" not in p and "\u20b93,999" not in p, "a plan price is still on the page"
+    assert "AI credit" not in p, "an AI credit allowance is advertised where none can be spent"
+    assert "Everything, free" in p and "Start free" in p
+
+
+def test_the_public_pricing_page_still_sells_plans_in_the_launch_edition(app, monkeypatch):
+    pre(monkeypatch, on=False)
+    p = app.test_client().get("/pricing").data.decode()
+    assert "AI credits" in p and "\u20b9999" in p, "the launch edition lost its plan table"
+
+
+def test_the_deck_never_points_at_an_api_that_cannot_answer(tmp_path):
+    """The deck's mode is read before the edition is known, and defaulted to "auto".
+
+    That was safe only while the edition came from deploy/env-prelaunch.txt, which sets
+    LAUNCH_DECK_MODE=service next to it. With the EDITION file as the switch, a deployment
+    that sets no variables got prelaunch with the deck still calling an API it has no key
+    for -- the headline feature, dead for the first person who pressed it.
+
+    Each case runs in its own interpreter: config resolves this once, at import.
+    """
+    import subprocess
+    import sys
+    code = ("import os;os.environ['SECRET_KEY']='x'*32\n"
+            "import config as C;print(C.APP_EDITION, C.DECK_SERVICE)")
+
+    def run(**env):
+        e = {k: v for k, v in os.environ.items()
+             if k not in ("APP_EDITION", "LAUNCH_DECK_MODE", "ANTHROPIC_API_KEY")}
+        e.update(env)
+        out = subprocess.run([sys.executable, "-c", code], cwd=os.path.dirname(C.__file__),
+                             capture_output=True, text=True, env=e)
+        assert out.returncode == 0, out.stderr
+        ed, svc = out.stdout.split()
+        return ed, svc == "True"
+
+    # the EDITION file alone, no variables: the deck must be a queue, not a dead button
+    assert run() == ("prelaunch", True)
+    # launch edition before a key is added: same reasoning, it still cannot generate
+    assert run(APP_EDITION="launch") == ("launch", True)
+    # launch edition with a key: generate, as intended
+    assert run(APP_EDITION="launch", ANTHROPIC_API_KEY="sk-test") == ("launch", False)
+    # whoever says it explicitly still wins, in either edition
+    assert run(APP_EDITION="prelaunch", LAUNCH_DECK_MODE="auto") == ("prelaunch", False)

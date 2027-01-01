@@ -211,6 +211,8 @@ def test_free_ai_credits_and_seats(app, monkeypatch, mails):
     assert v.get("/app").status_code == 302                       # removed member has no workspace -> prompted to create one
 
 
+@pytest.mark.launch_only   # the plan table; the prelaunch edition sells nothing, so /pricing there
+                           # shows the free-while-building page instead
 def test_landing_and_pricing_show_free_plan(app):
     land = app.test_client().get("/").data.decode()
     assert "Sign up free" in land and "Pick a plan" in land
@@ -3647,6 +3649,8 @@ def test_viewers_cannot_drag_or_reorder(app, mails):
 
 
 # =====================================================================  pricing cards that sell the next step, unlock page, comfort settings, page address
+@pytest.mark.launch_only   # the plan table; the prelaunch edition sells nothing, so /pricing there
+                           # shows the free-while-building page instead
 def test_plan_cards_show_only_what_each_step_adds(app):
     import config as C
     cards = {c["key"]: c for c in C.plan_cards()}
@@ -4521,12 +4525,16 @@ def test_landing_shows_prices_without_clicking_and_menus_are_short(app):
     assert 'id="vibeBtn"' in a and "tb-snd" in a and "tb-theme" in a
 
 
+@pytest.mark.launch_only   # the plan table; the prelaunch edition sells nothing, so /pricing there
+                           # shows the free-while-building page instead
 def test_plan_details_are_always_visible(app):
     h = app.test_client().get("/pricing").get_data(as_text=True)
     assert "What is included" in h and '<details class="pdetail"' not in h and 'class="pnums"' in h
     assert "Compare plans" in h and 'id="cmpDlg"' in h
 
 
+@pytest.mark.launch_only   # the plan table; the prelaunch edition sells nothing, so /pricing there
+                           # shows the free-while-building page instead
 def test_plan_cards_show_whats_included_openly(app):
     h = app.test_client().get("/pricing").get_data(as_text=True)
     assert "What is included" in h and '<details class="pdetail"' not in h and "Compare plans" in h

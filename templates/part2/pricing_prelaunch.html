@@ -1,0 +1,60 @@
+{% extends "base.html" %}{% block title %}Pricing — {{ C.APP_NAME }}{% endblock %}{% block body %}
+{# The public pricing page in the prelaunch edition.
+
+   /billing was converted for this edition but this page was not, so the one page a stranger
+   reads before signing up was still selling five plans with monthly AI credit allowances -
+   in an edition where nothing is locked, nothing is charged and no credit can be spent,
+   because there is no API key behind it. Someone would have read that, decided Debut costs
+   999 a month, and left. #}
+<h1 style="text-align:center">Pricing</h1>
+<p class="muted" style="text-align:center;max-width:62ch;margin:8px auto 28px">Debut is free while we
+are building it. No card, nothing to buy, and no trial counting down in the corner.</p>
+
+<section class="card">
+  <b>Everything, free</b>
+  <p class="muted" style="max-width:66ch;margin:8px 0 0">Every feature is open: the content
+  calendar, the campaign templates, the ready-made launch plans, the mood boards, the post and
+  video designs, tasks and reminders, and your whole team. No limits on any of it.</p>
+  <p class="muted" style="max-width:66ch">This is not a trial. Nothing locks after a fortnight
+  and nothing is taken away. We are building this in the open and would rather have you using it
+  and telling us what is wrong.</p>
+</section>
+
+{% if C.DECK_SERVICE and C.DECK_PRICE %}
+<section class="card">
+  <b>One thing costs money: a launch plan written for your business</b>
+  <p class="muted" style="max-width:66ch;margin:8px 0 0">₹{{ C.DECK_PRICE }}, once, per plan. You
+  answer a few questions about what you are launching, a person reads them and builds the plan
+  by hand, and it is back with you {{ C.DECK_SLA }} — dated, with the captions written.</p>
+  <p class="muted" style="max-width:66ch">The ready-made launch plans already in the app are
+  free, and there are plenty of them. This is for when you want one for your own business
+  rather than a template to adapt.</p>
+</section>
+{% endif %}
+
+<section class="card">
+  <b>What happens later</b>
+  <p class="muted" style="max-width:66ch;margin:8px 0 0">There will be paid plans eventually —
+  that is how this keeps running. When that happens you will hear it from us first, with notice,
+  not by finding a screen you used yesterday locked today.</p>
+  <p class="muted" style="max-width:66ch">What gets built next is decided by what people ask
+  for. There is a feedback button on every page and we read all of it.</p>
+  <p style="margin:14px 0 0"><a class="btn" href="{{ url_for('auth.signup') }}">Start free</a></p>
+</section>
+
+<div class="card"><b>FAQ</b>
+<p><b>Is this really free, or free for now?</b><br><span class="muted">Free, with no end date set and
+no card taken. We will not start charging you for something you are already using without telling
+you well beforehand.</span></p>
+<p><b>Is my work safe if you do start charging?</b><br><span class="muted">Yes. Nothing is ever
+deleted, and you can export everything you have made at any time.</span></p>
+<p><b>Is it tailored to what I do?</b><br><span class="muted">Yes. Pick from {{ ind_count }}
+industries — personal brand, D2C, FMCG, B2B, SaaS, startup, hospitality, retail, real estate,
+education, healthcare, fashion, fintech or agency — and your workspace opens with a matching
+starter kit and the right modules.</span></p>
+<p><b>Can I bring my team in?</b><br><span class="muted">Yes, and there is no seat limit right now.
+Invite them as managers, creators or viewers.</span></p>
+<p><b>Is everything finished?</b><br><span class="muted">No, and we say so inside the app rather
+than hiding it. Anything not ready yet is marked "coming soon" where it would live, with a button
+to tell us you want it — that is how we decide the order.</span></p></div>
+{% endblock %}

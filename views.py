@@ -113,6 +113,11 @@ def features():
 
 @route("/pricing")
 def pricing():
+    # The prelaunch edition sells nothing, so the plan table would be false advertising on the
+    # one page a stranger reads before deciding whether to sign up.
+    if C.PRELAUNCH:
+        return render_template("pricing_prelaunch.html",
+                               ind_count=len([k for k in IND.ORDER if k != "general"]))
     return render_template("pricing.html", plans=C.PLANS)
 
 

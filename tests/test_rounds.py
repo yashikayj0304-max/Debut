@@ -1650,3 +1650,146 @@ def test_every_email_carries_a_reply_to_we_actually_read(app, monkeypatch):
     assert sent, "no message was handed to the relay"
     assert sent["msg"]["Reply-To"] == "yashika@example.com", \
         "a reply to this email would reach the relay, not a mailbox anyone reads"
+
+
+def test_the_owner_address_is_wired_to_everything_that_carries_a_reply(app):
+    """One address, reached without setting a single environment variable.
+
+    A fresh deploy used to point feedback, grievances and the admin list at example.com, so
+    the console could not be opened by anyone and every reply went nowhere. These are
+    defaults, not hard-coding: an environment variable still wins in every case.
+    """
+    import config as C
+    assert "@" in C.SUPPORT_EMAIL and "example.com" not in C.SUPPORT_EMAIL
+    assert C.GRIEVANCE_EMAIL and "example.com" not in C.GRIEVANCE_EMAIL
+    assert C.ADMIN_EMAILS, "nobody could open /admin on a fresh deploy"
+    assert all("@" in e and e == e.lower() for e in C.ADMIN_EMAILS)
+    assert "example.com" not in C.SMTP_FROM
+    # the address that receives replies is the one the app puts on its mail
+    assert C.SUPPORT_EMAIL in C.GRIEVANCE_EMAIL or C.GRIEVANCE_EMAIL == C.SUPPORT_EMAIL
+
+
+def test_an_environment_variable_still_overrides_the_built_in_address(app, monkeypatch):
+    """The default must not become a thing you cannot change from Render."""
+    import importlib
+    import os
+    import sys
+    monkeypatch.setenv("SUPPORT_EMAIL", "someone.else@example.org")
+    monkeypatch.setenv("ADMIN_EMAILS", "a@x.com, B@X.com ")
+    mod = importlib.reload(sys.modules["config"])
+    try:
+        assert mod.SUPPORT_EMAIL == "someone.else@example.org"
+        assert mod.ADMIN_EMAILS == ["a@x.com", "b@x.com"]
+    finally:
+        monkeypatch.delenv("SUPPORT_EMAIL", raising=False)
+        monkeypatch.delenv("ADMIN_EMAILS", raising=False)
+        importlib.reload(sys.modules["config"])
+
+
+def test_a_paid_section_locks_whole_and_is_called_one_name_everywhere(app, monkeypatch):
+    """Results & Insights half-opened, under two different names.
+
+    Numbers and Report carried a padlock; Wrapped, trackable links and search keywords did
+    not. So the section looked available and you discovered which half you had by tapping.
+    And the page that explained the lock called it "KPI tracking & analytics" while the
+    sidebar you had just tapped called it "Results & Insights" -- reading like two features,
+    one of which you had.
+    """
+    import config as C
+    o = signup(app, "lock@x.com")
+    w = wid_of(app, "lock@x.com")
+    dbx(app, "UPDATE workspaces SET plan='free', trial_ends='2000-01-01' WHERE id=?", (w,))
+    assert "analytics" not in C.PLANS["free"]["features"]
+
+    # A free plan may not be shown the section at all, depending on its level and the person's
+    # menu, so what is asserted here is the mechanism: the section is tied to the one feature
+    # that gates it, which is what makes every tab in it lock together rather than half of them.
+    o.get("/app")
+    from hubs import HUBS
+    hub = next(h for h in HUBS if h["key"] == "results")
+    assert hub.get("feat") == "analytics", "the section is not tied to the feature that gates it"
+
+    # one name in both places
+    assert C.FEATURE_PITCH["analytics"][0] == "Results & Insights", \
+        "the unlock page calls it something the sidebar does not"
+    assert dict(C.feature_labels())["analytics"].startswith("Results & Insights"), \
+        "the plan card calls it something the sidebar does not"
+
+
+def test_no_page_uses_a_hidden_class_that_does_not_exist(app):
+    """A label meant to be read only by a screen reader, in a class with no CSS, is just text.
+
+    Caught one: class="vh" on the launch-plan search label. The app's helper is .sr-only;
+    "vh" was never defined anywhere, so the words "Search plans" would have sat on the page
+    next to the box looking like a mistake.
+    """
+    import glob
+    import os
+    import re
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    defined = set()
+    for f in glob.glob(os.path.join(root, "static", "*.css")):
+        defined |= set(re.findall(r"\.([a-zA-Z][\w-]*)\s*[,{]", open(f, encoding="utf-8").read()))
+    bad = []
+    for f in glob.glob(os.path.join(root, "templates", "part*", "*.html")):
+        body = open(f, encoding="utf-8").read()
+        for cls in ("vh", "visually-hidden", "screen-reader", "hidden-text"):
+            if re.search(r'class="[^"]*\b%s\b' % re.escape(cls), body) and cls not in defined:
+                bad.append(f"{os.path.basename(f)}: .{cls}")
+    assert not bad, "hidden-text classes with no CSS behind them: " + ", ".join(bad)
+
+
+def test_setting_the_brand_colour_is_one_of_the_setup_steps(app):
+    """Every design reads the brand colour; nothing ever asked anyone to set one.
+
+    services.brand_shades returns None when brand_color is blank, so a workspace that never
+    filled it in produced posts, launch plans and mood boards in Debut's purple. The output
+    looked like our app rather than their business, and no screen mentioned it.
+    """
+    o = signup(app, "brandstep@x.com")
+    page = o.get("/app").data.decode()
+    assert "Set your brand colour" in page, "nothing asks a new owner to set their colours"
+    # and the link has somewhere to land
+    acct = o.get("/account").data.decode()
+    assert 'id="brand"' in acct, "the step points at an anchor that does not exist"
+    assert 'name="color"' in acct
+
+    # once set, the step is done and stops nagging
+    w = wid_of(app, "brandstep@x.com")
+    dbx(app, "UPDATE workspaces SET brand_color='#112233' WHERE id=?", (w,))
+    import services as S
+    with app.app_context():
+        from db import q
+        ws = q("SELECT * FROM workspaces WHERE id=?", (w,), one=True)
+        assert S.brand_shades(ws) is not None, "a set colour still produces no shades"
+
+
+def test_an_email_can_be_verified_with_no_mail_server(app, monkeypatch):
+    """Without this there was no way to verify an email at all on a site with no SMTP.
+
+    Signup suppresses the link on purpose (quiet=True) so a new customer is not greeted with a
+    raw URL in a toast. The banner that offers to resend it required C.SMTP_HOST. Together
+    that left the owner of a fresh deployment unable to verify their own address -- and /admin
+    needs a verified mailbox, so they were locked out of their own feedback.
+    """
+    import config as C
+    monkeypatch.setattr(C, "SMTP_HOST", "")
+    o = signup(app, "noSMTP@x.com")
+
+    page = o.get("/app").data.decode()
+    assert "verifyBanner" in page, "no way offered to verify, and no mail server to do it"
+    assert "Show me the link" in page, "the button still says resend, which cannot work here"
+
+    r = o.post("/account/verify", follow_redirects=True)
+    body = r.data.decode()
+    assert "Check your inbox" not in body, "sends them to a mailbox that will stay empty"
+    assert "/verify/" in body, "the link itself is not on the page"
+
+
+def test_with_a_mail_server_the_banner_says_resend(app, monkeypatch):
+    import config as C
+    monkeypatch.setattr(C, "SMTP_HOST", "smtp.example.com")
+    o = signup(app, "withSMTP@x.com", ws="With Co")
+    page = o.get("/app").data.decode()
+    assert "verifyBanner" in page and "Resend link" in page
+    assert "Show me the link" not in page

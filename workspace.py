@@ -300,7 +300,10 @@ def account_password():
 def account_verify():
     if not g.user["email_verified"]:
         send_verify(g.user)
-        flash("Verification email sent. Check your inbox 📬")
+        # send_verify -> dev_link already puts the link on screen when nothing was sent. Saying
+        # "check your inbox" on top of that sends the person to a mailbox that will stay empty.
+        if C.SMTP_HOST:
+            flash("Verification email sent. Check your inbox 📬")
     # Stay on whatever page the "Resend link" button was clicked from (the banner shows on every
     # page) instead of forcing a jump to the Account page - the click should just confirm it was sent.
     return redirect(_safe_back(request.referrer, "dashboard"))

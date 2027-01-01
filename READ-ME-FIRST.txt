@@ -1,0 +1,48 @@
+ONLY THE FILES THAT CHANGED
+===========================
+Since the build you already have. Four files. Everything else is unchanged —
+do not re-upload the three big zips.
+
+WHAT THIS FIXES
+---------------
+You could not verify your own email, so /admin would not open.
+
+Signing up hides the verification link on purpose (so a new customer is not
+greeted with a raw URL), and the banner that would let you resend it only
+appeared when a mail server was configured. With no mail server there was no
+way to verify an email at all — and /admin needs a verified mailbox.
+
+Now the banner shows whether or not mail is set up. With no mail server the
+button reads "Show me the link" and puts the link on the page.
+
+THE FILES, AND WHERE THEY GO
+----------------------------
+  base.html        ->  templates/part1/base.html     (the banner)
+  workspace.py     ->  workspace.py                  (stops saying "check your inbox"
+                                                      when no mail was sent)
+  version.py       ->  version.py                    (build stamp only)
+  test_rounds.py   ->  tests/test_rounds.py          (the two tests that prove it)
+
+HOW TO UPLOAD ON GITHUB
+-----------------------
+The folders already exist in your repo, so go into each folder and upload the
+file there — GitHub replaces a file of the same name.
+
+  1. Open your repo, click into the  templates/part1  folder
+     Add file -> Upload files -> drop base.html -> Commit changes
+  2. Go back to the top of the repo
+     Add file -> Upload files -> drop workspace.py and version.py -> Commit
+  3. Click into the  tests  folder
+     Add file -> Upload files -> drop test_rounds.py -> Commit
+
+Render redeploys by itself after the last commit, about two minutes.
+
+IF YOU WOULD RATHER NOT UPLOAD ANYTHING TONIGHT
+-----------------------------------------------
+In Render -> Environment add one variable:
+
+    SMTP_HOST = smtp-relay.brevo.com
+
+No username, no password. Save. That alone makes the banner appear on the
+build you already have, and pressing "Resend link" shows you the link because
+the send fails. Keep the variable; it is the right value for Brevo later.

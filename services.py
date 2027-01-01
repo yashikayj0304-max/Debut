@@ -177,6 +177,13 @@ def send_email(to, subject, body):
         return False
     msg = EmailMessage()
     msg["From"], msg["To"], msg["Subject"] = C.SMTP_FROM, to, subject
+    # Reply-To, always. Without a domain of your own, every relay rewrites the From address to
+    # one of theirs (Brevo uses brevosend.com) because a free-mail From cannot be authenticated
+    # and would be filtered as spoofing. The mail still arrives - but a customer who presses
+    # reply is writing to the relay, and nobody reads that. Reply-To is what carries their
+    # answer back to a mailbox you actually open, whatever the From was rewritten to.
+    if C.SUPPORT_EMAIL and "@" in C.SUPPORT_EMAIL:
+        msg["Reply-To"] = C.SUPPORT_EMAIL
     msg.set_content(body)
     try:
         # Port 465 is implicit TLS from the first byte (no STARTTLS handshake); everything else

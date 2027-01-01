@@ -528,6 +528,76 @@ def test_the_builder_stays_open_to_whoever_fulfils_the_request(app, monkeypatch)
     assert "Build my deck" not in boss.get("/launch-deck").data.decode()
 
 
+def test_the_queue_can_actually_build_the_thing_it_queues(app, monkeypatch):
+    """The end-to-end that was missing, and whose absence let a dead end ship.
+
+    Support view blocks every write, by design. So "open their workspace, then the builder" gave
+    a builder whose every save was refused: the deck got built and the save 403'd with nothing
+    explaining why. Opening a page is not the test; saving from it is.
+    """
+    free(monkeypatch)
+    monkeypatch.setattr(C, "ADMIN_EMAILS", ["boss@x.com"])
+    monkeypatch.setattr(C, "REQUIRE_ADMIN_2FA", False)
+    cust = signup(app, "ful-cust@x.com", ws="Cust Co")
+    paid(app, "ful-cust@x.com")
+    cust.post("/launch-deck/request", data=dict(name="Glow Serum"), follow_redirects=True)
+    wid = wid_of(app, "ful-cust@x.com")
+    boss = _admin(app)
+
+    # support view: can look, cannot write. That stays true.
+    boss.post(f"/admin/ws/{wid}/support", follow_redirects=True)
+    assert boss.post("/launch-deck/create", json=dict(campaign="X", items=[])).status_code == 403
+
+    # fulfil mode: can write, into THEIR workspace
+    boss.post(f"/admin/ws/{wid}/fulfil", follow_redirects=True)
+    r = boss.post("/launch-deck/create", json=dict(
+        campaign="Glow Serum launch",
+        items=[dict(title="Teaser", kind="post", channel="Instagram", date="2027-01-20",
+                    caption="Something new.", hashtags=["#a"],
+                    board=dict(slides=[], theme="auto", size="", trans=""))]))
+    assert r.status_code == 200, r.data[:300]
+    rows = dbq(app, "SELECT workspace_id FROM content_items WHERE campaign='Glow Serum launch'")
+    assert rows and all(x["workspace_id"] == wid for x in rows), "saved into the wrong workspace"
+    # entering is marked on the request and written to the customer's own activity log
+    assert dbq(app, "SELECT status FROM deck_requests", one=True)["status"] == "working"
+    assert dbq(app, "SELECT COUNT(*) c FROM audit_log WHERE action='admin_fulfil_start' AND workspace_id=?",
+               (wid,), one=True)["c"] == 1
+
+
+def test_fulfil_mode_is_only_for_the_platform_owner_and_only_where_work_is_waiting(app, monkeypatch):
+    free(monkeypatch)
+    monkeypatch.setattr(C, "ADMIN_EMAILS", ["boss@x.com"])
+    monkeypatch.setattr(C, "REQUIRE_ADMIN_2FA", False)
+    other = signup(app, "ful-other@x.com", ws="Other Co")
+    wid = wid_of(app, "ful-other@x.com")
+    assert other.post(f"/admin/ws/{wid}/fulfil").status_code == 404      # not an admin: no such route
+    boss = _admin(app)
+    # nothing queued for that workspace, so the door does not open
+    boss.post(f"/admin/ws/{wid}/fulfil", follow_redirects=True)
+    # refused, so the boss is still in their OWN workspace - where building a deck is of course
+    # allowed. What must be true is that nothing reached the customer's account.
+    boss.post("/launch-deck/create", json=dict(
+        campaign="X", items=[dict(title="t", kind="post", channel="Instagram", date="2027-01-20",
+                                  caption="c", hashtags=[], board=dict(slides=[], theme="auto", size="", trans=""))]))
+    assert dbq(app, "SELECT COUNT(*) c FROM content_items WHERE workspace_id=?", (wid,), one=True)["c"] == 0
+
+
+def test_leaving_fulfil_mode_puts_you_back_in_your_own_workspace(app, monkeypatch):
+    free(monkeypatch)
+    monkeypatch.setattr(C, "ADMIN_EMAILS", ["boss@x.com"])
+    monkeypatch.setattr(C, "REQUIRE_ADMIN_2FA", False)
+    cust = signup(app, "ful-exit@x.com", ws="Cust Co")
+    paid(app, "ful-exit@x.com")
+    cust.post("/launch-deck/request", data=dict(name="Glow Serum"), follow_redirects=True)
+    boss = _admin(app, "boss@x.com")
+    wid = wid_of(app, "ful-exit@x.com")
+    boss.post(f"/admin/ws/{wid}/fulfil", follow_redirects=True)
+    assert "Building for Cust Co" in boss.get("/app").data.decode()
+    boss.post("/admin/exit-support", follow_redirects=True)
+    page = boss.get("/app").data.decode()
+    assert "Building for Cust Co" not in page and "Cust Co" not in page
+
+
 # ---- nothing else moved ----------------------------------------------------------------------
 
 def test_the_deck_builder_is_untouched_by_service_mode(app, monkeypatch):

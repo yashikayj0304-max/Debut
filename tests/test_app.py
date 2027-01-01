@@ -2751,7 +2751,8 @@ def test_guide_link_at_login_and_team_signin_clarity(app):
     assert b"Download a quick visual tour" in anon.get("/signup").data
     o = signup(app, "o@x.com")
     team_html = o.get("/team").data
-    assert b"one-time join link" in team_html and b"sign in themselves" in team_html
+    # the substance, not the sentence: a one-time link, and they end up signing in themselves
+    assert b"one-time join link" in team_html and b"/login" in team_html
 
 
 def test_company_name_shown_centered_on_invited_signin(app, mails):
@@ -5682,16 +5683,32 @@ def test_the_details_the_owner_types_are_the_ones_that_get_used(app):
 
 
 def test_the_owner_can_save_their_real_details_and_they_reach_the_deck(app):
+    import re
+    import studio as ST
     o = signup(app, "o@x.com")
     page = o.get("/launch-deck").data.decode()
-    assert "never make up a price" in page and "Still placeholders" in page
+    # the promise and the count of what is still blank, however they are worded
+    assert "never invents a price" in page and "still to fill in" in page
+    before = int(re.search(r"<b>(\d+)</b> still to fill in", page).group(1))
 
     assert o.post("/studio/facts", data=dict(price="₹899", rev="Guests asked where we got them.",
                                              revwho="Ritu, Jaipur", code="SHAADI10")).status_code == 302
     page = o.get("/launch-deck").data.decode()
     assert "₹899" in page and "SHAADI10" in page
-    assert "Still placeholders" in page                     # honest about what is still missing
-    assert "price" not in page.split("Still placeholders")[1][:120].lower()
+    after = int(re.search(r"<b>(\d+)</b> still to fill in", page).group(1))
+    assert after == before - 4, f"{before} -> {after}: saving four details should clear four"
+    # and the count is the app's own idea of what is missing, not a number on a page: the four
+    # that were just filled in are gone from it. (The page used to list the names; it shows a
+    # count now, because with most fields blank the list ran to six lines nobody read.)
+    with app.app_context():
+        from flask import g
+        ws = dbq(app, "SELECT * FROM workspaces", one=True)
+        g.ws = ws
+        missing = [m.lower() for m in ST.facts_missing(ws)]
+    # exact labels, not substrings: "Your price list" is a different field that is still blank,
+    # and a substring test on "price" matched it and looked like a bug.
+    assert "price" not in missing and "offer code" not in missing
+    assert "your price list" in missing                     # untouched, still asked for
 
     import studio
     ws = dbq(app, "SELECT * FROM workspaces", one=True)

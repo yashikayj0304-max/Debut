@@ -152,6 +152,76 @@ def test_the_ask_is_on_every_page_not_buried_in_a_menu(app, monkeypatch):
         assert "What do you wish this did?" in o.get(page).data.decode(), page
 
 
+def test_coming_soon_is_said_where_the_feature_lives_not_only_on_one_page(app, monkeypatch):
+    """A separate list is good for browsing. Nobody browses it at the moment they reach for a
+    thing and it is not there — which is exactly when they know why they wanted it."""
+    pre(monkeypatch)
+    o = signup(app, "soon-here@x.com")
+    for path, phrase in (("/publishing", "Posting to Instagram for you"),
+                         ("/analytics", "Your real Instagram numbers"),
+                         ("/integrations", "Connecting Debut to your other tools")):
+        page = o.get(path).data.decode()
+        assert "coming soon" in page.lower(), path
+        assert phrase in page, path
+        assert "I want this" in page, path
+    # and tapping it there records the same vote as the What's coming page does
+    o.post("/coming-soon/autopost/want", data=dict(next="/publishing"), follow_redirects=True)
+    assert dbq(app, "SELECT page FROM feedback WHERE kind='want'", one=True)["page"] == "autopost"
+    assert "On your list" in o.get("/publishing").data.decode()
+
+
+def test_one_tap_says_whether_a_page_is_any_good(app, monkeypatch):
+    """Most people will not write a sentence. Almost anyone will press a thumb, and the thumb
+    carries the page it was pressed on, which is the half that tells you where to look."""
+    pre(monkeypatch)
+    o = signup(app, "rate@x.com")
+    assert "This page:" in o.get("/calendar").data.decode()
+    o.post("/rate-page", data=dict(v="down", page="/calendar", next="/calendar"), follow_redirects=True)
+    row = dbq(app, "SELECT * FROM feedback WHERE kind='dislike'", one=True)
+    assert row["page"] == "/calendar"
+    # one verdict per page: changing your mind replaces it rather than counting twice
+    o.post("/rate-page", data=dict(v="up", page="/calendar", next="/calendar"), follow_redirects=True)
+    assert dbq(app, "SELECT COUNT(*) c FROM feedback WHERE kind IN ('like','dislike')", one=True)["c"] == 1
+    assert dbq(app, "SELECT kind FROM feedback", one=True)["kind"] == "like"
+    # and a mis-tap can be taken back
+    o.post("/rate-page", data=dict(v="up", page="/calendar", next="/calendar"), follow_redirects=True)
+    assert dbq(app, "SELECT COUNT(*) c FROM feedback WHERE kind IN ('like','dislike')", one=True)["c"] == 0
+    # different pages are rated separately
+    o.post("/rate-page", data=dict(v="up", page="/calendar"), follow_redirects=True)
+    o.post("/rate-page", data=dict(v="down", page="/m/tasks"), follow_redirects=True)
+    assert dbq(app, "SELECT COUNT(*) c FROM feedback WHERE kind IN ('like','dislike')", one=True)["c"] == 2
+    assert o.post("/rate-page", data=dict(v="sideways", page="/x")).status_code == 400
+
+
+def test_the_thumbs_are_only_in_the_prelaunch_edition(app, monkeypatch):
+    pre(monkeypatch, on=False)
+    o = signup(app, "rate-off@x.com")
+    assert "This page:" not in o.get("/calendar").data.decode()
+    assert o.post("/rate-page", data=dict(v="up", page="/calendar")).status_code == 404
+
+
+def test_the_owner_can_read_the_thumbs_back_by_page(app, monkeypatch):
+    pre(monkeypatch)
+    monkeypatch.setattr(C, "ADMIN_EMAILS", ["boss@x.com"])
+    monkeypatch.setattr(C, "REQUIRE_ADMIN_2FA", False)
+    for who in ("r1", "r2"):
+        c = signup(app, f"rt-{who}@x.com", ws=f"{who} Co")
+        c.post("/rate-page", data=dict(v="down", page="/calendar", note=f"too busy for {who}"),
+               follow_redirects=True)
+    c = signup(app, "rt-r3@x.com", ws="r3 Co")
+    c.post("/rate-page", data=dict(v="up", page="/m/tasks"), follow_redirects=True)
+    boss = signup(app, "boss@x.com", ws="Boss Co")
+    dbx(app, "UPDATE users SET email_verified=1, totp_on=1 WHERE email='boss@x.com'")
+    page = boss.get("/admin/demand").data.decode()
+    assert "too busy for r1" in page
+    # scoped to the table: both paths also appear in the sidebar nav, where the order means
+    # nothing, and comparing positions across the whole document compared the wrong two.
+    table = page.split("Pages, by thumb")[1].split("<h2")[0]
+    assert "/calendar" in table and "/m/tasks" in table
+    # the disliked page is listed above the liked one, because that is where to go and look
+    assert table.index("/calendar") < table.index("/m/tasks")
+
+
 def test_the_owner_can_read_the_demand_back_ranked(app, monkeypatch):
     pre(monkeypatch)
     monkeypatch.setattr(C, "ADMIN_EMAILS", ["boss@x.com"])

@@ -626,7 +626,8 @@ def test_link_page_lives_in_leads_and_is_industry_flavoured(app):
     import bio
     assert set(bio.FLAVOUR) >= {"d2c", "saas", "hospitality", "general"}
     e = o.get("/bio").data.decode()
-    assert "What is this?" in e and "Get leads from Instagram" in e
+    # explains what a link-in-bio page is, and is findable by that name
+    assert "one</b> link in your profile" in e and "Get leads from Instagram" in e
 
 
 # ---- posting straight to Instagram (Meta Graph API) ----

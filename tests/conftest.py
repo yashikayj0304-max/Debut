@@ -98,7 +98,32 @@ def app(tmp_path, monkeypatch):
         with a.app_context():
             names = [r["tablename"] for r in q("SELECT tablename FROM pg_tables WHERE schemaname='public'")]
             if names:
-                ex("TRUNCATE " + ",".join('"%s"' % n for n in names) + " RESTART IDENTITY CASCADE")
+                # TRUNCATE takes an ACCESS EXCLUSIVE lock on every table at once, and the previous
+                # test's engine may still have pooled connections holding locks of their own. When
+                # the two want them in different orders Postgres picks a victim and the run dies
+                # with "deadlock detected" in teardown - about one run in ten, on a different test
+                # each time, which is exactly as hard to diagnose as it sounds. Two fixes: the
+                # fixture now disposes its engine when the test ends (below), and this retries
+                # rather than taking the whole suite down with it.
+                import time as _t
+                sql = "TRUNCATE " + ",".join('"%s"' % n for n in names) + " RESTART IDENTITY CASCADE"
+                for attempt in range(4):
+                    try:
+                        ex(sql)
+                        break
+                    except Exception:
+                        try:
+                            D.conn().rollback()
+                        except Exception:
+                            pass
+                        D.close_conn()
+                        try:
+                            D.engine.dispose()
+                        except Exception:
+                            pass
+                        if attempt == 3:
+                            raise
+                        _t.sleep(0.3 * (attempt + 1))
     if app_has_js := True:
         _js = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static", "app.js"), encoding="utf-8").read()
 
@@ -113,6 +138,14 @@ def app(tmp_path, monkeypatch):
                 r.set_data(t.replace("</body>", extra + "</body>", 1) if "</body>" in t else t + extra)
             return r
     yield a
+    # Close this test's connections rather than leaving them pooled. A connection left open with
+    # an uncommitted transaction is what the next test's TRUNCATE deadlocks against.
+    try:
+        with a.app_context():
+            D.close_conn()
+        D.engine.dispose()
+    except Exception:
+        pass
 
 
 @pytest.fixture()

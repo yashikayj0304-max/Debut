@@ -1602,3 +1602,51 @@ def test_the_six_category_colours_stay_apart_from_each_other():
             for b in found[i + 1:]:
                 d = math.dist(lab(a), lab(b))
                 assert d >= 25, f"{a} and {b} are only {d:.0f} apart in Lab (dark={dark})"
+
+
+def test_every_email_carries_a_reply_to_we_actually_read(app, monkeypatch):
+    """Without a domain, the relay rewrites the From to its own (Brevo: brevosend.com).
+
+    That is how the mail gets delivered at all -- a gmail.com From cannot be authenticated and
+    reads as spoofing. But it means "reply" goes to the relay. During a prelaunch whose entire
+    purpose is getting people to write back, a reply nobody receives is the worst possible bug:
+    the customer thinks they told you, and you never hear it.
+    """
+    import config as C
+    import services as S
+    sent = {}
+    monkeypatch.setattr(C, "SMTP_HOST", "smtp-relay.example.com")
+    monkeypatch.setattr(C, "SUPPORT_EMAIL", "yashika@example.com")
+    monkeypatch.setattr(C, "SMTP_FROM", "Debut <no-reply@brevosend.com>")
+
+    class FakeSMTP:
+        def __init__(self, *a, **k):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def starttls(self, *a, **k):
+            pass
+
+        def login(self, *a, **k):
+            pass
+
+        def ehlo(self, *a, **k):
+            pass
+
+        def has_extn(self, *a):
+            return True
+
+        def send_message(self, m):
+            sent["msg"] = m
+
+    monkeypatch.setattr(S.smtplib, "SMTP", FakeSMTP)
+    monkeypatch.setattr(S.smtplib, "SMTP_SSL", FakeSMTP)
+    S.send_email("someone@example.com", "Hello", "Body")
+    assert sent, "no message was handed to the relay"
+    assert sent["msg"]["Reply-To"] == "yashika@example.com", \
+        "a reply to this email would reach the relay, not a mailbox anyone reads"

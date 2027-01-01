@@ -108,10 +108,35 @@ def demand():
     pages = sorted(rate.values(), key=lambda x: (-x["down"], -x["up"]))
     gripes = q("SELECT f.*, w.name AS wname FROM feedback f LEFT JOIN workspaces w ON w.id=f.workspace_id "
                "WHERE f.kind='dislike' AND f.message<>'' ORDER BY f.id DESC LIMIT 60")
+    # What they would pay, and what the ten-minute pop-up got back. Both were being written and
+    # neither was being shown anywhere but the raw inbox, mixed in with everything else - so the
+    # two questions the prelaunch edition exists to ask had no answer you could read. The price
+    # bands are stored one per workspace (a second thought replaces the first), so counting rows
+    # counts people.
+    bands = {r["page"]: r["c"] for r in
+             q("SELECT page, COUNT(*) c FROM feedback WHERE kind='price' GROUP BY page")}
+    price = [dict(band=b, n=bands.get(b, 0)) for b in C.PRICE_BANDS]
+    whys = q("SELECT f.*, w.name AS wname, w.industry FROM feedback f "
+             "LEFT JOIN workspaces w ON w.id=f.workspace_id "
+             "WHERE f.kind='price' AND f.message LIKE '%— %' ORDER BY f.id DESC LIMIT 60")
+
+    # "managed it" is the nearest thing to an activation number: someone who came to do a thing
+    # and did not manage it is the whole reason for shipping this edition.
+    got = {r["page"]: r["c"] for r in
+           q("SELECT page, COUNT(*) c FROM feedback WHERE kind='checkin' GROUP BY page")}
+    checkin = [dict(answer=a, n=got.get(a, 0)) for a in ("yes", "partly", "no")]
+    checkin_said = q("SELECT f.*, w.name AS wname, w.industry, u.email FROM feedback f "
+                     "LEFT JOIN workspaces w ON w.id=f.workspace_id "
+                     "LEFT JOIN users u ON u.id=f.user_id "
+                     "WHERE f.kind='checkin' ORDER BY f.id DESC LIMIT 80")
+
     active = q("SELECT COUNT(DISTINCT workspace_id) c FROM feedback "
-               "WHERE kind IN ('want','wish','like','dislike','price')", one=True)["c"]
+               "WHERE kind IN ('want','wish','like','dislike','price','checkin')", one=True)["c"]
     return render_template("admin_demand.html", ranked=ranked, wishes=wishes, notes=notes,
-                           pages=pages, gripes=gripes,
+                           pages=pages, gripes=gripes, price=price, whys=whys,
+                           checkin=checkin, checkin_said=checkin_said,
+                           n_price=sum(p["n"] for p in price),
+                           n_checkin=sum(c["n"] for c in checkin),
                            active=active, edition=C.APP_EDITION,
                            n_ws=q("SELECT COUNT(*) c FROM workspaces", one=True)["c"])
 

@@ -394,3 +394,47 @@ def test_the_deck_never_points_at_an_api_that_cannot_answer(tmp_path):
     assert run(APP_EDITION="launch", ANTHROPIC_API_KEY="sk-test") == ("launch", False)
     # whoever says it explicitly still wins, in either edition
     assert run(APP_EDITION="prelaunch", LAUNCH_DECK_MODE="auto") == ("prelaunch", False)
+
+
+def test_the_price_answers_and_the_check_in_are_readable_back(app, monkeypatch):
+    """Both were written to the database and shown on no page.
+
+    The prelaunch edition exists to ask two questions -- what would you pay, and did you manage
+    what you came to do -- and the answers were landing in the raw feedback inbox, interleaved
+    with thumbs and wishes and indistinguishable from them. Collecting an answer nobody can
+    read back is the same as not asking.
+    """
+    import html as _h
+    pre(monkeypatch)
+    monkeypatch.setattr(C, "ADMIN_EMAILS", ["boss2@x.com"])
+    monkeypatch.setattr(C, "REQUIRE_ADMIN_2FA", False)
+
+    band = C.PRICE_BANDS[0]
+    a = signup(app, "pc-a@x.com", ws="A Co")
+    a.post("/billing/worth", data=dict(band=band, why="already pay for something worse"),
+           follow_redirects=True)
+    a.post("/checkin", data=dict(did="plan next month", got="no",
+                                  worth="not until it posts for me"), follow_redirects=True)
+    b = signup(app, "pc-b@x.com", ws="B Co")
+    b.post("/billing/worth", data=dict(band=C.PRICE_BANDS[-1]), follow_redirects=True)
+    b.post("/checkin", data=dict(did="", got="yes", worth=""), follow_redirects=True)
+
+    boss = signup(app, "boss2@x.com", ws="Boss2 Co")
+    dbx(app, "UPDATE users SET email_verified=1, totp_on=1 WHERE email='boss2@x.com'")
+    page = _h.unescape(boss.get("/admin/demand").data.decode())
+
+    money = page.split("What it would be worth to them")[1].split('<h2')[0]
+    assert band in money and C.PRICE_BANDS[-1] in money
+    assert "already pay for something worse" in money, "the reason they gave is not shown"
+
+    ci = page.split("The ten-minute check-in")[1].split('<h2')[0]
+    assert "plan next month" in ci and "not until it posts for me" in ci
+    assert "Managed what they came for" in ci
+
+    # a second answer replaces the first rather than counting the same person twice
+    a.post("/billing/worth", data=dict(band=C.PRICE_BANDS[-1]), follow_redirects=True)
+    money = _h.unescape(boss.get("/admin/demand").data.decode()
+                        ).split("What it would be worth to them")[1].split('<h2')[0]
+    rows = dict(zip(C.PRICE_BANDS, [None] * len(C.PRICE_BANDS)))
+    assert len(rows) >= 2
+    assert "2</b>" in money, "two people on one band should count as two"

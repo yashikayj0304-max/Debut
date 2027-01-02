@@ -1,0 +1,80 @@
+{% extends "base.html" %}{% block title %}Make a post — {{ C.APP_NAME }}{% endblock %}
+{% block body %}
+{# One question per screen. The progress bar and the step name are the only chrome, because the
+   point of this page is that there is nothing else on it to read. Every step carries a skip:
+   someone who already knows what they want should never be walked through four screens. #}
+<div class="mk">
+  <div class="mk-prog" role="progressbar" aria-valuenow="{{ i + 1 }}" aria-valuemin="1"
+       aria-valuemax="{{ steps|length }}" aria-label="Step {{ i + 1 }} of {{ steps|length }}">
+    {% for k, label in steps %}<i class="{{ 'on' if loop.index0 <= i }}"></i>{% endfor %}
+  </div>
+  <p class="mk-step">Step {{ i + 1 }} of {{ steps|length }} · {{ steps[i][1] }}</p>
+
+  <form method="post" action="{{ url_for('make_step', step=step) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    {% if step == "idea" %}
+      <h1>What is this post about?</h1>
+      <p class="muted">Written for {{ ind_label or "your line of work" }}. Or write your own.</p>
+      {% for x in ideas %}
+      <label class="mk-pick">
+        <input type="radio" name="idea" value="{{ loop.index0 }}" required>
+        <span><b>{{ x.title }}</b><br><span class="muted">{{ x.theme }} · {{ x.channel }} · {{ x.fmt }}</span></span>
+      </label>
+      {% endfor %}
+      <label class="mk-own"><span class="muted">Or write your own</span>
+        <input name="own" maxlength="120" placeholder="What do you want to say?"></label>
+
+    {% elif step == "look" %}
+      <h1>How should it look?</h1>
+      <p class="muted">{% if brand %}Your brand colours, and three others.{% else %}Set your brand colour in Account and the first one becomes yours.{% endif %}</p>
+      <div class="mk-looks">
+        {% for key, label, a, b in [("brand", "Your brand", (brand.pri if brand else "#6a49d8"), (brand.pri3 if brand else "#8b6fe0")),
+                                    ("dark", "Dark", "#241a4e", "#0f0b20"),
+                                    ("light", "Light", "#f6f1ff", "#ded3ff"),
+                                    ("warm", "Warm", "#ffb020", "#c2410c")] %}
+        <label class="mk-look">
+          <input type="radio" name="look" value="{{ key }}" {{ 'checked' if loop.first }}>
+          <span class="sw" style="background:linear-gradient(135deg,{{ a }},{{ b }})"></span>
+          <span class="muted">{{ label }}</span>
+        </label>
+        {% endfor %}
+      </div>
+
+    {% elif step == "words" %}
+      <h1>Here it is</h1>
+      <p class="muted">Change any word. Nothing is locked, and you can edit it again later.</p>
+      <label>Title<input name="title" value="{{ mk.get('title', '') }}" maxlength="120" required></label>
+      <label>Caption <span class="muted">(optional — you can write it in the studio instead)</span>
+        <textarea name="caption" rows="5" maxlength="1800"
+                  placeholder="What you want to say with it.">{{ mk.get('caption', '') }}</textarea></label>
+      <p class="muted">Going out on {{ mk.get('channel', 'Instagram') }} as a {{ mk.get('fmt', 'Post')|lower }}.</p>
+
+    {% elif step == "when" %}
+      <h1>When does it go out?</h1>
+      <p class="muted">We will remind you that morning. You can move it any time.</p>
+      {% for val, label, why in [("tomorrow", "Tomorrow", "Soon enough to still feel true"),
+                                 ("three", "In three days", "Time to shoot it properly"),
+                                 ("week", "Next week", "If this one is already full"),
+                                 ("pick", "Pick a date", "")] %}
+      <label class="mk-pick">
+        <input type="radio" name="when" value="{{ val }}" {{ 'checked' if loop.first }}>
+        <span><b>{{ label }}</b>{% if why %}<br><span class="muted">{{ why }}</span>{% endif %}</span>
+      </label>
+      {% endfor %}
+      <label class="mk-own"><span class="muted">The date</span>
+        <input type="date" name="date" value="{{ tomorrow }}"></label>
+    {% endif %}
+
+    <div class="mk-go">
+      <button class="btn">{{ "Schedule it" if step == "when" else "Next" }}</button>
+      {% if back %}<a class="btn ghost" href="{{ url_for('make_step', step=back) }}">Back</a>{% endif %}
+    </div>
+  </form>
+
+  {# The skip. On every step, in the same place, worded as a choice rather than an escape. #}
+  <p class="mk-skip">Know what you want?
+    <a href="{{ url_for('studio.studio') }}">Go straight to the studio</a> ·
+    <a href="{{ url_for('calendar_view') }}">or open the calendar</a></p>
+</div>
+{% endblock %}

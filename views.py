@@ -710,6 +710,13 @@ def dashboard():
              ("Write your first launch plan", cnt("gtm_plans") > 0, url_for("m_new", key="gtm_plans")),
              ("Add content to the calendar", cnt("content_items") > 0, url_for("m_new", key="content_items")),
              ("Create a mood board", cnt("boards") > 0, url_for("moodboards")),
+             # Setting the brand colour is what makes every design, every launch plan and every
+             # mood board come out in THEIR colours instead of Debut's. The studio already reads
+             # it (services.brand_shades); nothing was ever asking anyone to fill it in, so most
+             # workspaces ran on the default purple and the output looked like our app, not
+             # their business. Owners and admins only, because it changes it for the whole team.
+             ] + ([("Set your brand colour", bool(g.ws["brand_color"]), url_for("ws.account") + "#brand")]
+                  if g.role in ("owner", "admin") else []) + [
              third,
              ("Capture your first lead", cnt("leads") > 0, url_for("ws.integrations") if g.role in ("owner", "admin", "lead", "manager") else url_for("m_new", key="leads")),
              ] + ([("Invite a teammate", cnt("memberships") > 1, url_for("ws.team"))] if g.plan["seats"] > 1 else []) \
@@ -1355,11 +1362,20 @@ PALETTES = ("auto", "sunset", "lagoon", "meadow", "candy", "neon", "citrus") + _
 
 @route("/pal", methods=["POST"])
 def set_palette():
-    """Remember the colour palette on the account so it follows the person across devices."""
+    """Set the workspace's colours. Owner and admin only.
+
+    This used to write users.pal, which made the colour a private preference: the owner set the
+    brand, and everyone else carried on seeing whatever they had once picked. A brand that only
+    one person can see is not a brand. It is one setting for the workspace now, and only the
+    people responsible for the workspace can change it.
+    """
+    if g.get("role") not in ("owner", "admin"):
+        return jsonify(ok=False, error="Only the owner or an admin can change the colours."), 403
     k = str((request.get_json(silent=True) or {}).get("pal", ""))
     if k not in PALETTES:
         return jsonify(ok=False), 400
-    ex("UPDATE users SET pal=? WHERE id=?", ("" if k == "auto" else k, g.user["id"]))
+    ex("UPDATE workspaces SET pal=? WHERE id=?", ("" if k == "auto" else k, W()))
+    S.audit("palette", k)
     return jsonify(ok=True, pal=k)
 
 
@@ -4859,3 +4875,102 @@ def board_conn_delete(cid):
     if request.is_json or request.headers.get("X-Requested-With") == "fetch":
         return jsonify(ok=True)
     return redirect(url_for("board_view", bid=row["board_id"]))
+
+
+# ---------------------------------------------------------------------------------------------
+# Make: the step-by-step path
+#
+# Debut grew as a website - ten menu sections, 43 destinations, and making one post meant knowing
+# to visit Brand & Ideas, then Moodboards, then Create studio, then Calendar. Four places, in an
+# order nothing told you. This is the same four things as one flow, one question per screen.
+#
+# Every step carries a skip. A flow is a gift the first five times and a cage the fiftieth, so
+# anyone who already knows what they want goes straight to the studio, and nothing here is
+# compulsory: the old routes all still work and are still linked.
+# ---------------------------------------------------------------------------------------------
+MAKE_STEPS = [("idea", "Pick an idea"), ("look", "Pick the look"),
+              ("words", "Check the words"), ("when", "When does it go out")]
+
+
+def _mk():
+    """The half-made post, kept in the session so a refresh or a wrong turn loses nothing."""
+    return session.setdefault("mk", {})
+
+
+def _make_ideas():
+    """What this business could post about: its own industry's bank first, then evergreen.
+
+    Industry-aware on purpose - it is why a mill is offered 'what we reject, and why' and a
+    consultancy is offered a case study, rather than both being offered the same six.
+    """
+    ind = IND.INDUSTRIES.get(g.ws["industry"]) or {}
+    out = [dict(theme=t, title=ti, channel=ch, fmt=f)
+           for t, ti, ch, f in (ind.get("ideas") or []) if "[" not in ti]
+    brand = (g.ws["name"] or "us").replace(" (demo)", "")
+    out += [dict(theme=t, title=ti.replace("{brand}", brand), channel=ch, fmt=f)
+            for t, ti, ch, f in S.EVERGREEN[:4]]
+    return out[:10]
+
+
+@route("/make")
+def make_start():
+    session.pop("mk", None)
+    return redirect(url_for("make_step", step="idea"))
+
+
+@route("/make/<step>", methods=["GET", "POST"])
+def make_step(step):
+    keys = [k for k, _ in MAKE_STEPS]
+    if step not in keys:
+        abort(404)
+    i = keys.index(step)
+    mk = _mk()
+
+    if request.method == "POST":
+        f = request.form
+        if step == "idea":
+            n = f.get("idea", type=int)
+            ideas = _make_ideas()
+            if f.get("own"):
+                mk.update(title=(f.get("own") or "").strip()[:120], channel="Instagram",
+                          fmt="Post", theme="Yours")
+            elif n is not None and 0 <= n < len(ideas):
+                mk.update(title=ideas[n]["title"], channel=ideas[n]["channel"],
+                          fmt=ideas[n]["fmt"], theme=ideas[n]["theme"])
+            if not mk.get("title"):
+                flash("Pick one, or write your own.")
+                return redirect(url_for("make_step", step="idea"))
+        elif step == "look":
+            mk["look"] = (f.get("look") or "")[:40]
+        elif step == "words":
+            mk["title"] = (f.get("title") or mk.get("title", ""))[:120]
+            mk["caption"] = (f.get("caption") or "")[:1800]
+        elif step == "when":
+            when = f.get("when") or "tomorrow"
+            day = S.today() + dt.timedelta(days={"tomorrow": 1, "week": 7}.get(when, 3))
+            if when == "pick":
+                try:
+                    day = dt.date.fromisoformat(f.get("date") or "")
+                except ValueError:
+                    day = S.today() + dt.timedelta(days=1)
+            rid = ins("content_items", dict(
+                workspace_id=W(), title=mk.get("title", "Untitled")[:120],
+                channel=mk.get("channel") or "Instagram", format=mk.get("fmt") or "Post",
+                status="Idea", publish_date=day.isoformat(),
+                notes=(mk.get("caption") or "").strip()))
+            S.audit("make_flow", mk.get("title", "")[:60])
+            session.pop("mk", None)
+            flash("Scheduled for %s. You will get a reminder that morning." % day.strftime("%a %-d %b"))
+            return redirect(url_for("studio.studio", item=rid) if rid else url_for("calendar_view"))
+        session["mk"] = mk
+        return redirect(url_for("make_step", step=keys[min(i + 1, len(keys) - 1)]))
+
+    if step != "idea" and not mk.get("title"):      # landed mid-flow with nothing chosen
+        return redirect(url_for("make_step", step="idea"))
+    ind = IND.INDUSTRIES.get(g.ws["industry"]) or {}
+    return render_template("make.html", step=step, i=i, steps=MAKE_STEPS, mk=mk,
+                           ideas=_make_ideas() if step == "idea" else [],
+                           back=keys[i - 1] if i else None,
+                           brand=S.brand_shades(g.ws),
+                           ind_label=(ind.get("label") or "").lower(),
+                           tomorrow=(S.today() + dt.timedelta(days=1)).isoformat())

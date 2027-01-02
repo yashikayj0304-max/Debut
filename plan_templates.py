@@ -461,6 +461,160 @@ PLANS = [
         notes="Never post a child's name, school or routine. Faces only with written consent, and "
               "remove on request without asking why.",
     ),
+    dict(
+        key="travel", icon="\u2708\ufe0f", tag="Travel", title="Travel agency or tour operator",
+        blurb="Sell the one trip you know better than anyone else, then let those travellers sell the next one.",
+        product="[Your company] \u2014 [type] trips to [destinations], [group size] per departure",
+        stage="Planning", budget=50000,
+        goal="Fill three departures in 120 days, and have eight of those travellers send you a "
+             "photo you can post. Bookings prove the offer; the photos are what fills departure four.",
+        target_market="Two groups who look alike on paper and behave nothing alike. Families of "
+                      "four planning six to ten weeks out, who care about safety, food and whether "
+                      "there is a doctor nearby. And couples or friends aged 25\u201335 who book "
+                      "inside three weeks, compare you against four Instagram pages, and decide on "
+                      "whether the itinerary looks like a real week rather than a brochure.",
+        positioning="The operator who has actually been there this season. Not the cheapest "
+                    "package and not a reseller \u2014 the one whose day-by-day says which "
+                    "morning is long, which meal is disappointing and what to do instead.",
+        pricing="Per head at \u20b9[amount], twin sharing, with what is NOT included written as "
+                "plainly as what is. Hidden exclusions are the single biggest source of a bad "
+                "review in this trade. Take \u20b9[deposit] to hold a seat, balance 21 days out.",
+        channels="Instagram reels from the actual trip, a WhatsApp group per departure (it sells "
+                 "the next one by itself), and Google Business Profile for 'tour operator in "
+                 "[city]'. Listing sites take 20\u201325% and hide the traveller from you: use "
+                 "them to fill the last two seats, never the first ten.",
+        risks="Weather and permits cancel trips; say in writing what happens to the money before "
+              "anyone asks. One bad group dynamic ruins a departure \u2014 screen on a phone call, "
+              "not a form. And never post a photo of a traveller without asking them first.",
+        notes="Run the first departure at cost with people you know. You are buying the photos, "
+              "the day-by-day that actually works, and the eight reviews, not the margin."),
+    dict(
+        key="kirana", icon="\U0001f6d2", tag="Retail", title="Kirana or grocery store going online",
+        blurb="Keep the customers you already have from drifting to the ten-minute apps, without trying to beat them at speed.",
+        product="[Your store] \u2014 groceries and daily needs in [area], orders on WhatsApp, delivered same day",
+        stage="Running", budget=15000,
+        goal="120 households ordering on WhatsApp at least twice a month by day 90. That is not a "
+             "big number and it is the right one: it is the households who would otherwise have "
+             "stopped coming.",
+        target_market="The families within a kilometre who already know you \u2014 specifically "
+                      "the working households who stopped walking over because an app is open at "
+                      "10pm. They are not choosing on price. They are choosing on not having to "
+                      "leave the house, and they would rather it was you.",
+        positioning="Your shop, on the phone. You know the brands this house buys, you will take "
+                    "a return without an argument, and you will tell them honestly when the "
+                    "tomatoes are bad today. No app can do any of that.",
+        pricing="Shop prices, no surge, no delivery fee above \u20b9[threshold]. Do not try to "
+                "undercut the apps \u2014 they are burning money and you cannot. Compete on the "
+                "things that cost you nothing: the credit book, the substitution you get right, "
+                "the order you remember.",
+        channels="WhatsApp Business is the whole business: catalogue, broadcast list, order "
+                 "thread. Google Business Profile so 'kirana near me' finds you. A printed QR on "
+                 "the shutter and on every bag \u2014 most of your signups come from people "
+                 "already standing in the shop.",
+        risks="Taking orders faster than you can deliver them loses a customer permanently; cap "
+              "the slots. Broadcast lists get you blocked if you send more than twice a week. And "
+              "write the order down \u2014 a missed item in a \u20b9900 basket costs you the household.",
+        notes="Start with the thirty customers whose names you already know. Ask them in person, "
+              "not by message. The conversion on that is near total and on anything else it is not."),
+    dict(
+        key="pet", icon="\U0001f43e", tag="Services", title="Pet care, grooming or supplies",
+        blurb="A trade where trust is everything and one bad handling story travels the whole neighbourhood.",
+        product="[Your business] \u2014 [grooming / boarding / supplies] for dogs and cats in [area]",
+        stage="Planning", budget=30000,
+        goal="40 repeat clients on a regular cycle by day 90. Grooming is a subscription that "
+             "nobody calls one: the number that matters is how many come back in six weeks.",
+        target_market="Owners aged 25\u201345 within 5 km who treat the animal as family and will "
+                      "pay for gentleness over price. They choose almost entirely on other "
+                      "owners' word and on whether your photos show calm animals.",
+        positioning="The one who is not in a hurry. No sedation, no force, owner welcome to stay "
+                    "\u2014 and you say how long it takes before they ask.",
+        pricing="By size and coat, \u20b9[amount] to \u20b9[amount], priced on the page rather "
+                "than quoted on the phone. Hidden pricing in this trade reads as something to hide. "
+                "Every sixth groom free, which is cheaper than winning the client back.",
+        channels="Instagram is the portfolio \u2014 before and after, every single time, with the "
+                 "owner's permission. Google Business Profile for 'dog grooming near me'. The "
+                 "local society WhatsApp groups and the vet's noticeboard do more than any ad.",
+        risks="One injury or one frightened animal ends the business locally; written handling "
+              "rules and insurance are not optional. Never post an animal without the owner "
+              "agreeing. And do not board more than you can walk.",
+        notes="Photograph every animal at pickup, looking happy, in daylight. That library is the "
+              "entire marketing plan for year one."),
+    dict(
+        key="homeservices", icon="\U0001f527", tag="Services",
+        title="Electrician, plumber or home repairs",
+        blurb="A trade won on turning up when you said you would, which is rarer than it should be.",
+        product="[Your name / company] \u2014 [trade] work across [areas], [hours]",
+        stage="Running", budget=12000,
+        goal="Thirty jobs a month where half come from a previous customer or their neighbour by "
+             "day 90. Paid leads are a tax you pay until word of mouth starts.",
+        target_market="Households and small offices within a 6 km radius with a problem they want "
+                      "gone today. They are not comparing five quotes \u2014 they are ringing the "
+                      "first number that looks real and answers.",
+        positioning="The one who answers the phone, gives a time and keeps it, and quotes before "
+                    "starting. Nothing about this is clever; almost nobody does it.",
+        pricing="A visit charge of \u20b9[amount], adjusted against the job, and a written quote "
+                "before any work starts. Publish the visit charge. People ring the number that "
+                "tells them, because the ones that do not are the ones that surprise you later.",
+        channels="Google Business Profile is 80% of this trade \u2014 'electrician near me' is how "
+                 "you are found, and reviews are how you are chosen. Ask for one at the door, on "
+                 "the spot. WhatsApp for photos of the problem before you travel. Society groups "
+                 "for the rest.",
+        risks="Lead-generation apps take a cut and own the customer; use them to fill a quiet week "
+              "only. Unclear quotes cause every dispute in this trade. And one no-show costs you "
+              "the whole building, not one flat.",
+        notes="Photograph every job, before and after. A plumber with fifty clean photographs "
+              "outranks one with a logo and nothing else."),
+    dict(
+        key="interior", icon="\U0001f6cb\ufe0f", tag="Services",
+        title="Interior design or home decor studio",
+        blurb="A long, expensive decision made on photographs, so the portfolio is the entire business.",
+        product="[Your studio] \u2014 [full homes / single rooms / consultation] in [city]",
+        stage="Planning", budget=55000,
+        goal="Four signed projects in 120 days, and two of them photographed properly. A designer "
+             "with two finished, well-shot homes can charge twice what one with ten phone snaps can.",
+        target_market="Homeowners 30\u201350 who have just bought or are renovating, deciding over "
+                      "six to twelve weeks, usually as a couple who disagree. They are frightened "
+                      "of being overspent and of ending up with somebody else's taste.",
+        positioning="The studio that works to the budget that was actually said out loud. You "
+                    "show the cost breakdown before the mood board, which nobody does, and it is "
+                    "why you will win the cautious half of the couple.",
+        pricing="Per square foot at \u20b9[amount], or a flat \u20b9[amount] for a single room, "
+                "with the design fee separated from the execution cost in writing. The blurred "
+                "line between those two is why this trade has the reputation it has.",
+        channels="Instagram and Pinterest are the shop window \u2014 full rooms, in daylight, wide "
+                 "shots not details. Google Business Profile for 'interior designer in [area]'. "
+                 "Referrals from architects, builders and furniture shops bring the serious leads.",
+        risks="Scope creep eats the whole margin; write what is included and what is a change "
+              "request. Vendor delays become your fault whoever caused them. And never post a "
+              "client's home without written permission \u2014 it is where they live.",
+        notes="Hire a real photographer for your first two finished projects. It is the single "
+              "highest-return \u20b9[amount] you will spend in year one."),
+    dict(
+        key="catering", icon="\U0001f372", tag="Food", title="Catering or tiffin service",
+        blurb="Built entirely on the second order, which depends on things that happen in the kitchen, not the marketing.",
+        product="[Your kitchen] \u2014 [daily tiffin / event catering] for [area], [cuisine]",
+        stage="Planning", budget=25000,
+        goal="Sixty daily subscribers, or six events a month, by day 90 \u2014 with under 10% "
+             "cancelling in month two. The cancellation rate is the only number that tells you "
+             "whether the food is actually good.",
+        target_market="For tiffin: working people and students 22\u201335 living away from home, "
+                      "who decide in week one and then stop thinking about it for a year. For "
+                      "events: families planning three to eight weeks out who will taste before "
+                      "they book and will ask three people about you.",
+        positioning="Home food that does not get boring. The menu rotates and is published a week "
+                    "ahead \u2014 the commonest reason people leave a tiffin service is not bad "
+                    "food, it is the same food.",
+        pricing="\u20b9[amount] a month for daily, \u20b9[amount] per head for events, with a "
+                "one-week trial rather than a discount. People who take a trial and stay are worth "
+                "four times the people a discount brings.",
+        channels="WhatsApp for orders, the weekly menu and the payment reminder \u2014 this trade "
+                 "runs on WhatsApp and little else. Instagram for the food and the kitchen. "
+                 "Hostel, PG and office noticeboards reach the exact people who need you.",
+        risks="FSSAI registration is required and you will be asked for it. One food-safety "
+              "incident ends the business. Delivery timing slipping past the lunch hour loses "
+              "subscribers faster than any complaint about taste.",
+        notes="Publish next week's menu every Friday. It is the cheapest thing on this list and it "
+              "is what stops the drift in month three."),
 ]
 
 BY_KEY = {p["key"]: p for p in PLANS}

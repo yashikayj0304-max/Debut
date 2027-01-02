@@ -29,7 +29,13 @@
 <div class="tpl-tabs" role="group" aria-label="Filter plans by kind">
   <button type="button" class="tgf on" data-tag="" aria-pressed="true">All {{ books|length }}</button>
   {% for tag, rows in groups %}<button type="button" class="tgf" data-tag="{{ tag }}" aria-pressed="false">{{ tag }} {{ rows|length }}</button>{% endfor %}
+  {# Searching the plans by name beats scanning {{ books|length }} cards for "Diwali". It
+     filters cards, not groups, so a word that appears in two kinds finds both. #}
+  <label class="tpl-find"><span class="sr-only">Search plans</span>
+    <input type="search" id="tplFind" placeholder="Search plans\u2026" autocomplete="off"
+           aria-label="Search plans by name"></label>
 </div>
+<p class="muted tpl-none" id="tplNone" hidden>No plan matches that. Clear the box to see all {{ books|length }}.</p>
 {% for tag, rows in groups %}
 <h3 class="tpl-grp" data-grp="{{ tag }}">{{ tag }}</h3>
 <div class="tpl-list" data-grp="{{ tag }}">
@@ -58,6 +64,24 @@
 {% endfor %}
 
 <h2 class="tpl-h" style="margin-top:26px">Or have yours built for you</h2>
+{% if not C.DECK_REQUESTS %}
+{# Closed for now. A person builds these by hand, so the form is only honest when somebody is
+   sitting ready to answer it - a request nobody picks up is worse than no form at all. The
+   button still records who wanted it, which is the information the form was for. #}
+<section class="card soon-strip" aria-label="Built for you, coming soon">
+  <b>\U0001f3af Coming soon</b>
+  <p class="muted" style="max-width:66ch;margin:8px 0 0">You tell us what you are launching and
+  we write the whole plan around your brand \u2014 your colours, your products, your dates \u2014
+  and it lands in your calendar ready to post. A person does this by hand, so we are opening it
+  slowly.</p>
+  <form method="post" action="{{ url_for('coming_soon_want', key='custom_deck') }}" style="margin-top:12px">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ request.path }}">
+    <button class="btn">{% if soon_mine and "custom_deck" in soon_mine %}\u2713 We know you want this{% else %}I want this{% endif %}</button>
+    <span class="muted" style="margin-left:10px">The ready-made plans above are free and work now.</span>
+  </form>
+</section>
+{% else %}
 {% if not paid %}
 <div class="card ld-lock"><b>🔒 Having your plan built for you is on paid plans.</b> You are on <b>{{ plan_name }}</b>. The ready-made plans above are yours either way. <a class="btn sm" href="{{ url_for('billing.billing') }}">See the plans</a></div>
 {% endif %}
@@ -81,6 +105,7 @@
   </form>
   {% else %}<p class="muted">Ask an owner or manager on your team to send this.</p>{% endif %}
 </section>
+{% endif %}
 
 {% if plans %}
 <h2 class="tpl-h" style="margin-top:26px">Your launch plans</h2>
@@ -117,8 +142,37 @@
     });
   }
   chips.forEach(function (c) {
-    c.addEventListener("click", function () { show(c.getAttribute("data-tag")); });
+    c.addEventListener("click", function () { show(c.getAttribute("data-tag")); q.value = ""; find(); });
   });
+
+  /* Search by name or description. Filters the CARDS, and hides a group heading once every
+     card under it is gone, so you never get a heading with nothing beneath it. */
+  var q = document.getElementById("tplFind"), none = document.getElementById("tplNone");
+  function find() {
+    var t = (q.value || "").trim().toLowerCase();
+    if (!t) {
+      document.querySelectorAll(".tpl-card").forEach(function (c) { c.hidden = false; });
+      var on = document.querySelector(".tpl-tabs .tgf.on");
+      show(on ? on.getAttribute("data-tag") : "");
+      none.hidden = true;
+      return;
+    }
+    var hits = 0;
+    document.querySelectorAll("[data-grp]").forEach(function (el) { el.hidden = false; });
+    document.querySelectorAll(".tpl-list").forEach(function (list) {
+      var left = 0;
+      list.querySelectorAll(".tpl-card").forEach(function (c) {
+        var hit = c.textContent.toLowerCase().indexOf(t) !== -1;
+        c.hidden = !hit;
+        if (hit) { left++; hits++; }
+      });
+      list.hidden = left === 0;
+      var h = document.querySelector('h3.tpl-grp[data-grp="' + list.getAttribute("data-grp") + '"]');
+      if (h) h.hidden = left === 0;
+    });
+    none.hidden = hits > 0;
+  }
+  if (q) { q.addEventListener("input", find); }
 })();
 </script>
 {% endblock %}

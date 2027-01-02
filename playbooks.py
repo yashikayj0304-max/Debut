@@ -209,6 +209,85 @@ PLAYBOOKS = [
         ],
     ),
     dict(
+        # The one national day that is not a selling occasion: 2 October is a dry day across
+        # much of India and a discount post reads badly. The plan is about what you stand for,
+        # and the only "offer" in it is being open or saying you are closed.
+        key="gandhi", icon="\U0001f54a\ufe0f", title="Gandhi Jayanti", tag="National",
+        desc="A quiet week on what you stand for. No sale - 2 October is a dry day in much of India, and a discount reads badly.",
+        anchor="2 October",
+        items=[
+            (-7, "task", "Decide what you will say, and what you will not sell", "", ""),
+            (-5, "post", "What we do without: the plastic, the waste, the shortcut", "Instagram", "Carousel"),
+            (-3, "post", "Where our materials come from, and who we buy from", "Instagram", "Post"),
+            (-2, "post", "One small thing we changed this year, and why", "Instagram", "Reel / Short"),
+            (-1, "task", "Check your timings - it is a national holiday and a dry day", "", ""),
+            (0, "post", "Gandhi Jayanti - we are [open / closed] today", "Instagram", "Story"),
+            (0, "post", "One line we try to work by", "Instagram", "Post"),
+            (2, "post", "Swachh Bharat in our own lane: what we actually did", "Instagram", "Story"),
+            (4, "task", "Note what the week earned in replies, not rupees", "", ""),
+        ],
+    ),
+    dict(
+        key="dhanteras", icon="\U0001fa99", title="Dhanteras and Choti Diwali", tag="Festive",
+        desc="The two buying days before Diwali itself, which is when jewellers, electronics and homeware actually sell.",
+        anchor="Dhanteras",
+        items=[
+            (-14, "task", "Decide what is in stock and what you will not promise", "", ""),
+            (-10, "post", "What people buy on Dhanteras, and why", "Instagram", "Carousel"),
+            (-7, "post", "This year's pieces, photographed properly", "Instagram", "Post"),
+            (-5, "post", "Book now, collect on the day", "WhatsApp", "Post"),
+            (-3, "post", "Our timings across the three days", "Instagram", "Story"),
+            (-1, "task", "Staff the counter for the rush and keep one person only for pickups", "", ""),
+            (0, "post", "Shubh Dhanteras", "Instagram", "Post"),
+            (1, "post", "Still open today for Choti Diwali", "Instagram", "Story"),
+            (3, "task", "Note what sold out and what did not move at all", "", ""),
+        ],
+    ),
+    dict(
+        key="newmonth", icon="\U0001f5d3\ufe0f", title="Month reset: plan the next one", tag="Routine",
+        desc="Two hours at the end of every month that make the next one run itself. The least exciting plan here and the one that compounds.",
+        anchor="the last Friday of the month",
+        items=[
+            (0, "task", "Look at what actually went out last month against what you planned", "", ""),
+            (0, "task", "Write down the one post that did best and why you think so", "", ""),
+            (1, "task", "Pick next month's three themes before picking any posts", "", ""),
+            (2, "task", "Block the dates: festivals, your own events, anything closed", "", ""),
+            (3, "task", "Fill the calendar from a template rather than from nothing", "", ""),
+            (4, "post", "Something from behind the scenes of the month just gone", "Instagram", "Reel / Short"),
+            (6, "task", "Reply to every comment and DM you let slide", "", ""),
+        ],
+    ),
+    dict(
+        key="review", icon="\u2b50", title="Ask for reviews, properly", tag="Growth",
+        desc="Ten days of asking the people who already like you, which moves 'near me' searches more than any post.",
+        anchor="any quiet Monday",
+        items=[
+            (0, "task", "List the twenty customers most likely to say something kind", "", ""),
+            (1, "task", "Check your Google Business Profile is complete, with real photos", "", ""),
+            (2, "post", "Ask, once, in your own words \u2014 no incentive", "WhatsApp", "Post"),
+            (4, "post", "Share one review you already have, with thanks", "Instagram", "Story"),
+            (6, "task", "Ask the next ten in person, at the counter, on the day", "", ""),
+            (8, "task", "Reply to every review you have, including the bad one", "", ""),
+            (10, "post", "What people keep telling us, in their words", "Instagram", "Carousel"),
+        ],
+    ),
+    dict(
+        key="firstpost", icon="\U0001f423", title="Starting from zero followers", tag="Growth",
+        desc="Two weeks for an account with nothing on it yet. Nine posts, so the page looks alive to the first person who lands on it.",
+        anchor="today",
+        items=[
+            (0, "task", "Write the bio: what you sell, who for, where you are", "", ""),
+            (0, "post", "Who we are and what we make", "Instagram", "Post"),
+            (2, "post", "The one thing we do better than anyone near us", "Instagram", "Carousel"),
+            (4, "post", "How it is actually made", "Instagram", "Reel / Short"),
+            (6, "post", "The person behind the counter", "Instagram", "Post"),
+            (8, "post", "A question people always ask us", "Instagram", "Post"),
+            (10, "post", "Where to find us, with the map", "Instagram", "Story"),
+            (12, "post", "Our first customer's reaction", "Instagram", "Reel / Short"),
+            (14, "task", "Message thirty people you know, individually, not as a broadcast", "", ""),
+        ],
+    ),
+    dict(
         key="republic", icon="🎖️", title="Republic Day sale", tag="National",
         desc="A short, sale-led push over the long weekend, the way retail actually runs it.",
         anchor="26 January",
@@ -490,7 +569,10 @@ BY_KEY = {p["key"]: p for p in PLAYBOOKS}
 # The order the groups are shown in, and what each group is for. With twenty-five templates a flat
 # list is a long scroll on a phone, so the gallery groups them and the chips filter. A tag that is
 # not named here still shows, in a group of its own at the end - adding a template never hides it.
-TAG_ORDER = ["Festive", "National", "Seasonal", "Launch", "Sales", "Content", "Creators", "Email"]
+# Every tag used by a template must be in here, or grouped() files it under a heading
+# at the bottom in whatever order the dict happened to produce.
+TAG_ORDER = ["Festive", "National", "Seasonal", "Launch", "Sales", "Growth",
+             "Content", "Creators", "Email", "Routine"]
 
 
 def grouped(books=None):

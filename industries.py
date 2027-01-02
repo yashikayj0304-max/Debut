@@ -239,7 +239,7 @@ INDUSTRIES.update({
                    ("Podcast & speaker outreach push", "Consideration", "PR", "5 confirmed slots", "Pitch 20 hosts/organisers with tailored angles; follow up after 5 days; record outcomes under Opportunities.")],
         ai_context="The user is building a personal brand (founder, executive, consultant, coach or creator) in India. Think in positioning, content pillars, consistency, proof, audience growth on LinkedIn/X/Instagram/YouTube, newsletters, speaking and inbound leads. Write in a human first-person voice; avoid clichés and fake humility; never fabricate credentials or results."),
     "b2b": dict(
-        label="B2B services & manufacturing", icon="🏭", blurb="Consulting, IT services, industrial, logistics and other business-to-business firms: longer sales cycles, buying committees, trust.",
+        label="B2B services", icon="💼", blurb="Consulting, IT services, logistics and other business-to-business firms: longer sales cycles, buying committees, trust.",
         checklist={
             "Research": ["Interview 8 buyers and 5 lost prospects: what triggered the search, who decided, what nearly stopped it", "Map the buying committee (economic buyer, champion, blocker, influencer) for your top service"],
             "Positioning": ["Choose 1-2 verticals or use-cases to own; write the offer, proof and differentiator for each", "Define ICP by industry, size, geography and trigger events; list the top 50 target accounts"],
@@ -262,6 +262,75 @@ INDUSTRIES.update({
                    ("Executive roundtable series", "Consideration", "Events / Webinar", "3 events, 15 opportunities", "Small invite-only sessions with customer speakers; follow-up within 48 hours."),
                    ("Client referral programme", "Advocacy", "Email", "20% of pipeline from referrals", "Ask happy clients for introductions at QBRs; provide a simple referral kit.")],
         ai_context="Industry: B2B services / manufacturing in India with long sales cycles and buying committees. Think in ICP, account-based marketing, credibility proof, executive vs technical messaging, pipeline, sales-marketing alignment and referrals. Prefer specific, evidence-led language over hype."),
+    # Split out of "B2B services & manufacturing". One list could not serve both: the seeder
+    # takes every second idea, so a factory owner was handed six posts about executive
+    # roundtables, practice heads and TCO, and reasonably concluded Debut was not for them.
+    # A works sells on what a buyer can see - the floor, the capacity, the rejects, the terms.
+    "manufacturing": dict(
+        label="Manufacturing & industrial", icon="\U0001f3ed",
+        blurb="Factories, mills, units and workshops: order books, lead times, minimum quantities, and a buyer who wants to see the floor before trusting the quote.",
+        ideas=[("Floor", "Inside the unit: one product, start to finish", "Instagram", "Reel / Short"),
+               ("Capacity", "What we can make in a month, and our lead time", "LinkedIn", "Post"),
+               ("Quality", "What we reject, and why \u2014 the checks before it ships", "Instagram", "Carousel"),
+               ("Ordering", "Minimum order, sampling and how a first order works", "WhatsApp", "Post"),
+               ("Trade fair", "Come and see us: our stall, hall and dates", "LinkedIn", "Post"),
+               ("Capability", "The new machine, and what it lets us make now", "Instagram", "Post"),
+               ("Standards", "Our certifications, and what each one actually means", "Website", "Landing page"),
+               ("Material", "Where our raw material comes from", "Instagram", "Carousel"),
+               ("Proof", "A repeat buyer, and what they order every season", "LinkedIn", "Post"),
+               ("People", "The people on the floor, by name", "Instagram", "Reel / Short"),
+               ("Range", "This season's range, laid out", "Instagram", "Carousel"),
+               ("Terms", "Payment terms, dispatch and who pays the freight", "WhatsApp", "Post")],
+        key_dates=[("Trade-fair / expo season begins (approx.)", "10-01", "Industry event"),
+                   ("Wedding-season order window opens (approx.)", "08-01", "Industry event"),
+                   ("Festive order window opens (approx.)", "06-15", "Industry event"),
+                   ("Summer range buying window (approx.)", "11-15", "Industry event"),
+                   ("Union Budget (duty, capex and policy signals)", "02-01", "Industry event"),
+                   ("Fiscal year end (dispatch and collections push)", "03-31", "Internal"),
+                   ("Fiscal year start (new budgets)", "04-01", "Internal"),
+                   ("Stock-taking and maintenance shutdown (plan it)", "03-20", "Internal")],
+        kpis=[("Enquiries", "All", "New buyer enquiries per month"),
+              ("Sample requests", "All", "Samples asked for"),
+              ("Sample-to-order %", "All", "Orders \u00f7 samples sent"),
+              ("Repeat order rate %", "All", "Buyers who ordered again this season"),
+              ("Order book value", "All", "Value of confirmed, undelivered orders"),
+              ("On-time dispatch %", "All", "Dispatched by promised date \u00f7 all orders"),
+              ("Reject rate %", "All", "Rejected \u00f7 produced")],
+        personas=[dict(name="Wholesaler / trader", role="Buys to resell",
+                       industry="Manufacturing", company_size="Small to mid",
+                       pain_points="Late dispatch, inconsistent quality between lots, no clarity on stock",
+                       goals="A supplier who dispatches when promised and keeps quality steady",
+                       objections="Minimum order, price against the mill down the road, credit terms"),
+                  dict(name="Brand / boutique buyer", role="Buys to sell under their own label",
+                       industry="Manufacturing", company_size="Small",
+                       pain_points="High minimums, slow sampling, cannot see the factory",
+                       goals="Small runs, quick samples, a supplier they can show customers",
+                       objections="Can you do my quantity, can you match this shade, how fast")],
+        campaigns=[("Trade fair: before, during, after", "Leads", "LinkedIn",
+                    "40 stall visits and 15 samples out",
+                    "Announce the stall two weeks out, post daily from the hall, and follow up every card within three days."),
+                   ("Sample to order", "Leads", "WhatsApp", "One in three samples becomes an order",
+                    "A fixed follow-up rhythm after every sample goes out, so none is forgotten."),
+                   ("Season range launch", "Awareness", "Instagram", "All buyers see the range in one week",
+                    "The new range photographed properly and sent to every buyer before the buying window opens.")],
+        checklist={
+            "Research": ["List the buyers you already have, and what each ordered last season",
+                         "Walk two competitors' stalls or catalogues: price bands, minimums, lead times"],
+            "Product & Pricing": ["Decide the range, the minimum order and the sampling charge",
+                                  "Write payment terms, dispatch time and who pays freight, in one place"],
+            "Channels": ["Google Business Profile, so buyers searching your city and product find you",
+                         "WhatsApp Business catalogue: the range, with prices or price bands"],
+            "Content": ["Photograph the range in daylight, flat and on use",
+                        "Film the floor once: it is the proof nothing else gives you"],
+            "Launch": ["Send the range to every past buyer before the buying window opens",
+                       "Book the trade fair stall and announce it two weeks ahead"],
+            "Post-launch": ["Follow up every sample within a week",
+                            "Log which buyers repeated, and which went quiet and why"]},
+        ai_context="Industry: manufacturing in India \u2014 mills, units, factories and workshops selling to "
+                   "wholesalers, traders, brands and boutiques. Think in order books, lead times, minimum "
+                   "order quantities, sampling, dispatch reliability, trade fairs and buying seasons, not "
+                   "in funnels and demo calls. The buyer wants to see the floor and know you will dispatch "
+                   "on time. Plain, concrete language; no corporate abstraction."),
     "retail": dict(
         label="Retail & QSR chains", icon="🏬", blurb="Stores, restaurants and outlets: footfall, conversion, loyalty and local marketing.",
         checklist={
@@ -305,9 +374,11 @@ INDUSTRIES.update({
 })
 
 # Modules that only appear in the sidebar for these industries (they stay reachable by URL and keep their data if the industry changes)
-MODULE_INDUSTRIES = {"accounts": {"b2b", "saas", "agency", "fintech", "startup"}}
+# Manufacturers sell to named accounts too - wholesalers, traders, brands - so they get
+# the accounts module for the same reason B2B services do.
+MODULE_INDUSTRIES = {"accounts": {"b2b", "manufacturing", "saas", "agency", "fintech", "startup"}}
 
-ORDER = ["general", "personal_brand", "d2c", "fmcg", "b2b", "saas", "startup", "hospitality", "retail", "realestate", "education", "healthcare", "fashion", "fintech", "agency"]
+ORDER = ["general", "personal_brand", "d2c", "fmcg", "b2b", "manufacturing", "saas", "startup", "hospitality", "retail", "realestate", "education", "healthcare", "fashion", "fintech", "agency"]
 CHOICES = [(k, INDUSTRIES[k]["icon"] + " " + INDUSTRIES[k]["label"]) for k in ORDER]
 
 
@@ -321,6 +392,9 @@ WATCH = {
     "personal_brand": [("personal branding LinkedIn", "Keyword", "Global"), ("creator economy India", "Keyword", "India"), ("LinkedIn algorithm changes", "Keyword", "Global")],
     "d2c": [("D2C brands India", "Keyword", "India"), ("Meta ads Instagram update", "Keyword", "Global"), ("quick commerce India", "Keyword", "India")],
     "fmcg": [("FMCG India", "Keyword", "India"), ("quick commerce FMCG", "Keyword", "India"), ("consumer packaged goods trends", "Keyword", "Global")],
+    "manufacturing": [("Indian manufacturing MSME", "Keyword", "India"),
+                      ("textile industry India", "Keyword", "India"),
+                      ("export demand India", "Keyword", "India")],
     "b2b": [("B2B marketing India", "Keyword", "India"), ("account based marketing", "Keyword", "Global"), ("India manufacturing exports", "Keyword", "India")],
     "saas": [("B2B SaaS marketing", "Keyword", "Global"), ("Indian SaaS startups", "Keyword", "India"), ("AI in marketing", "Keyword", "Global")],
     "startup": [("Indian startups funding", "Keyword", "India"), ("product launch strategy", "Keyword", "Global"), ("startup growth marketing", "Keyword", "Global")],

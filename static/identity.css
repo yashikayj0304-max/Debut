@@ -146,11 +146,17 @@ html[data-theme=dark]{--soft:color-mix(in srgb,var(--out) 70%,transparent)}
 /* top bar icons: flat */
 .tb-ic,.tb-profile{border:1.5px solid var(--soft);box-shadow:none}
 .tb-create{box-shadow:2px 2px 0 var(--out)}
-/* cards, tables, inputs: thin soft outline, tiny shadow */
-.card,.plan,.tile,.authbox,table{border:1.5px solid var(--soft)!important;box-shadow:0 1px 0 var(--soft)!important}
-.card:hover,.tile:hover{box-shadow:0 2px 0 var(--soft)!important;transform:none!important}
-.citemcard,.trow,.kcard,.kan .col,.ag-day,.kcard-k{border-color:var(--soft)!important;box-shadow:0 1px 0 var(--soft)!important}
-.citemcard:hover{box-shadow:0 3px 0 var(--soft)!important;transform:translateY(-2px)}
+/* cards, tables, inputs: thin soft outline, and a real sense of depth.
+   This used to be a flat "0 1px 0" line and nothing else, with !important, which beat every
+   shadow token in the app. On the white-on-pale-lavender light theme that left every card
+   looking printed onto the page - no edge, no lift, nothing telling you where one surface
+   ends. The outline stays (it is what keeps the look clean); the elevation is added back
+   under it, tuned separately for each theme because a shadow that reads on white is
+   invisible on near-black and the other way round. */
+.card,.plan,.tile,.authbox,table{border:1.5px solid var(--soft)!important;box-shadow:var(--lift)!important}
+.card:hover,.tile:hover{box-shadow:var(--lift-hi)!important;transform:none!important}
+.citemcard,.trow,.kcard,.kan .col,.ag-day,.kcard-k{border-color:var(--soft)!important;box-shadow:var(--lift)!important}
+.citemcard:hover{box-shadow:var(--lift-hi)!important;transform:translateY(-2px)}
 input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=file]),select,textarea{border:1.5px solid var(--soft)!important}
 input:focus,select:focus,textarea:focus{border-color:var(--pri)!important;box-shadow:0 0 0 3px var(--pri2)!important}
 th{font-weight:600}
@@ -676,3 +682,14 @@ table.hmap td,table.hmap th{white-space:normal;word-break:break-word}
 .dd-idea{display:flex;gap:8px;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);margin:0}
 .dd-idea span{flex:1;min-width:0}
 @media(max-width:800px){.idea-act,.idea-sched{width:100%}.idea-sched input[type=date]{flex:1}.news:has(.idea-act){flex-wrap:wrap}}
+
+
+/* The two elevations, per theme. Kept at the end so they win wherever --soft is redefined. */
+html:root{
+  --lift:0 1px 0 var(--soft),0 1px 2px rgba(20,9,46,.05),0 6px 18px rgba(20,9,46,.07);
+  --lift-hi:0 2px 0 var(--soft),0 2px 6px rgba(20,9,46,.08),0 14px 32px rgba(20,9,46,.12);
+}
+html:root[data-theme=dark]{
+  --lift:0 1px 0 var(--soft),0 2px 6px rgba(0,0,0,.40),0 10px 26px rgba(0,0,0,.34);
+  --lift-hi:0 2px 0 var(--soft),0 4px 12px rgba(0,0,0,.50),0 18px 40px rgba(0,0,0,.44);
+}

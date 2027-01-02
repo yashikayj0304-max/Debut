@@ -41,13 +41,16 @@ APP_NAME = env("APP_NAME", "Debut")
 # an unfinished site. Falling back to the product name is at least a real name; setupcheck nags for
 # the registered one, which Razorpay needs on the invoice anyway.
 COMPANY_NAME = env("COMPANY_NAME", APP_NAME)
-SUPPORT_EMAIL = env("SUPPORT_EMAIL", "support@example.com")
+# Where everything people write reaches a person: feedback, check-ins, deck requests, and the
+# Reply-To on every email the app sends. Set as the default so a deployment that sets no
+# environment variables still reaches someone, rather than example.com.
+SUPPORT_EMAIL = env("SUPPORT_EMAIL", "use.debut@gmail.com")
 SUPPORT_PHONE = env("SUPPORT_PHONE")                       # shown on the Contact page (payment gateways ask for a contact number)
 SUPPORT_HOURS = env("SUPPORT_HOURS", "Monday to Friday, 10:00 to 18:00 IST")
 COMPANY_ADDRESS = env("COMPANY_ADDRESS")                   # registered/business address, shown on Contact and legal pages
 COMPANY_GSTIN = env("COMPANY_GSTIN")
 GRIEVANCE_OFFICER = env("GRIEVANCE_OFFICER")               # name of the person who handles privacy/grievance requests
-GRIEVANCE_EMAIL = env("GRIEVANCE_EMAIL") or env("SUPPORT_EMAIL", "support@example.com")
+GRIEVANCE_EMAIL = env("GRIEVANCE_EMAIL") or env("SUPPORT_EMAIL", "use.debut@gmail.com")
 REFUND_WINDOW_DAYS = int(env("REFUND_WINDOW_DAYS") or 7)   # how many days after the first payment a refund is offered (edit your policy accordingly)
 AI_DAILY_CAP = int(env("AI_DAILY_CAP") or 0)                # platform-wide AI credits per day across ALL workspaces (0 = no cap). Protects your API budget during launch.
 MAINTENANCE = flag("MAINTENANCE")                          # 1 = show a maintenance page to everyone except the platform admin (use during risky deploys)
@@ -77,7 +80,11 @@ TESTIMONIALS = [x.strip() for x in (env("TESTIMONIALS") or "").split("|") if x.s
 BETA_USERS = int(env("BETA_USERS") or 0)      # real number of beta users; the proof line only shows when this is set
 TRIAL_DAYS = int(env("TRIAL_DAYS") or 14)
 PRICE_NOTE = env("PRICE_NOTE", "+ GST")  # shown next to prices; must match what your Razorpay plans actually charge
-ADMIN_EMAILS = [e.strip().lower() for e in env("ADMIN_EMAILS").split(",") if e.strip()]
+# Who can open /admin. Defaulted to the owner so the console is reachable on a fresh deploy -
+# without this, nobody could open the page where all the prelaunch feedback lands. The address
+# still has to be a VERIFIED account in the app (see is_platform_admin), so listing it here is
+# not on its own a way in.
+ADMIN_EMAILS = [e.strip().lower() for e in (env("ADMIN_EMAILS") or "use.debut@gmail.com").split(",") if e.strip()]
 
 
 def _db_url():
@@ -101,7 +108,7 @@ SECRET_KEY = env("SECRET_KEY") or ("" if PROD else "dev-only-not-secret")
 # --- email (SMTP: Amazon SES, Resend, Postmark, Gmail app password, etc.)
 SMTP_HOST, SMTP_PORT = env("SMTP_HOST"), int(env("SMTP_PORT") or 587)
 SMTP_USER, SMTP_PASSWORD = env("SMTP_USER"), env("SMTP_PASSWORD")
-SMTP_FROM = env("SMTP_FROM", "Debut <no-reply@example.com>")
+SMTP_FROM = env("SMTP_FROM", "Debut <use.debut@gmail.com>")
 
 # --- AI (your key; usage is metered per plan)
 ANTHROPIC_API_KEY = env("ANTHROPIC_API_KEY")
@@ -161,7 +168,16 @@ DECK_SLA = env("DECK_SLA", "within 60 minutes")
 # and requests go straight into the queue. The money only actually moves when BILLING_MODE is
 # "razorpay" AND the Razorpay keys below are set: until then the request is recorded as unpaid and
 # the page says so, so nothing is ever charged by accident on a server that is not set up for it.
-DECK_PRICE = max(0, int(env("DECK_PRICE", "50") or 0))
+# 0 = the launch plan is free and requests go straight into the queue. It was 50, charged per
+# plan through a Razorpay link; that is held back until there is a reason to charge, and the
+# paid version is listed under "coming soon" instead. Set DECK_PRICE=50 in the environment to
+# turn the charge back on - nothing else has to change.
+DECK_PRICE = max(0, int(env("DECK_PRICE", "0") or 0))
+
+# Whether a customer may ask for a plan to be built for them right now. Off while there is
+# nobody sitting ready to build one: the page says "coming soon" and records who wanted it,
+# which is the same information without a promise attached to it. DECK_REQUESTS=1 opens it.
+DECK_REQUESTS = flag("DECK_REQUESTS", "0")
 
 # ---- which edition of the app this is -------------------------------------------------------
 # One codebase, two things to hand people:
@@ -339,7 +355,8 @@ def feature_labels():
              "and stories with captions" if DECK_SERVICE else
              "Complete Launch Deck: 15 dated posts, carousels, reels and stories with captions"),
             ("influencers", "Influencer discovery & outreach"),
-            ("analytics", "KPI tracking & analytics"), ("import", "CSV import"),
+            ("analytics", "Results & Insights: numbers, reports and trackable links"),
+            ("import", "CSV import"),
             ("group", "Team hub, Lead role & approvals"),
             ("content_ops", "Content Ops: creator network, orders, invoices"),
             ("promo_events", "Promotions & events, online + offline"),
@@ -416,7 +433,10 @@ FEATURE_PITCH = {
                         "your own brand. The ready-made templates, the weekly industry briefings and "
                         "the Idea Bank stay free on every plan."),
     "influencers": ("Influencer discovery & outreach", "Find creators, track every outreach and reply, and never lose a lead to a buried DM."),
-    "analytics": ("KPI tracking & analytics", "See what is working with KPIs, experiments and trends in one place."),
+    # The sidebar calls this section "Results & Insights". The unlock page used to call it
+    # "KPI tracking & analytics", so the thing you were told you could not open had a
+    # different name from the thing you had just tapped.
+    "analytics": ("Results & Insights", "See what is working: your numbers, the results log, client reports, Wrapped and trackable links, in one place."),
     "import": ("CSV import", "Bring your spreadsheets in with one upload instead of retyping."),
     "content_ops": ("Content Ops", "Run a creator network: orders, deadlines, invoices and payouts."),
     "promo_events": ("Promotions & events", "Plan online promos and offline events with budgets and checklists."),

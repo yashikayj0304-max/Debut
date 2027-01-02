@@ -169,6 +169,20 @@ BRANDS = {
             ("Four hundred calls in, here is what repeats", "LinkedIn", "Post",
              "Almost nobody has a problem with their experience. They have a problem describing it."),
         ]),
+    "manufacturing": dict(
+        name="Meghdoot Mills", blurb="a power-loom unit in Surat",
+        posts=[("Forty thousand metres a month, and what that means for your order", "LinkedIn", "Post",
+                "Capacity is the first thing a buyer asks and the last thing most mills publish."),
+               ("Inside the unit: warp to folded piece", "Instagram", "Reel / Short",
+                "Ninety seconds on the floor. No music, just the looms."),
+               ("What we reject, and why", "Instagram", "Carousel",
+                "Four faults we will not let out of the gate, photographed honestly."),
+               ("Minimum order is 500 metres \u2014 here is why, and what we do for boutiques", "WhatsApp", "Post",
+                "Setup cost on a loom is real. Say the number instead of making people ask."),
+               ("Sampling in five days, dispatch in eighteen", "LinkedIn", "Post",
+                "Dates we can keep, written down. A buyer plans their season around these."),
+               ("This season's range, laid flat", "Instagram", "Carousel",
+                "Eleven prints, photographed in daylight, with the code on each.")]),
     "b2b": dict(
         name="Precision Works", blurb="a machining supplier",
         posts=[

@@ -23,7 +23,7 @@
 {% if False %}<p class="muted">Personal-brand workspaces always use the Debut lavender theme, so your dashboard looks consistent with the guides and community. This is not customisable for this industry.</p>
 {% else %}<p class="muted">Recolour your workspace, client portal and reports.</p><details class="muted" style="margin:-4px 0 10px"><summary style="cursor:pointer">How the colours are used</summary><p>Match Debut to your company's brand colours. The <b>primary</b> colour recolours the sidebar, buttons and highlights across your workspace, the client portal and printable reports. The <b>secondary</b> colour adds a second tone to gradients and accents (the logo wordmark, headings) &mdash; useful if clients see this workspace. Pick a secondary colour, or leave it blank and Debut will choose a lighter shade of your primary automatically.</p></details>
 <form method="post" action="{{ url_for('ws.account_theme') }}" style="max-width:none">
-<div style="display:flex;flex-wrap:wrap;gap:22px;margin-bottom:10px">
+<div id="brand" style="display:flex;flex-wrap:wrap;gap:22px;margin-bottom:10px">
 <div><label style="font-weight:600;font-size:12.5px;display:block;margin-bottom:4px">Primary</label>
 <div style="display:flex;align-items:center;gap:8px">
 <input type="color" name="color" aria-label="Brand colour" id="pri-input" value="{{ ws['brand_color'] or '#6a3df0' }}" style="width:48px;height:38px;padding:2px" oninput="document.getElementById('pri-swatch').style.background=this.value;updatePreview()">

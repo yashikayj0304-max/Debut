@@ -133,9 +133,56 @@ aside{background:linear-gradient(180deg,#fff 0%,{{ brand.pri2 }} 100%)}</style>{
    separation, and the links themselves were spaced with side margins that collapsed into an
    uneven row as soon as they wrapped. Both are their own element now, with real gaps. #}
 <div class="foot-c">© {{ C.COMPANY_NAME }}{% if C.COMPANY_GSTIN %} · GSTIN {{ C.COMPANY_GSTIN }}{% endif %}</div></div>{% endif %}
-</main>{% if user and ws and not bare %}</div>{% endif %}
+</main>{% if user and ws and not bare %}</div>
+{# The bottom tab bar. Phones only - on a laptop the sidebar is fine and a bar pinned to the
+   bottom of a 1400px window is just odd. Five destinations, because the complaint was that
+   Debut reads as a website: a hamburger hiding ten sections is a website, a row of five tabs
+   is an app. Everything not here is reached from inside a flow, or from More. #}
+<nav class="tabbar" aria-label="Main">
+  {% set here = request.endpoint or "" %}
+  <a href="{{ url_for('dashboard') }}" class="{{ 'on' if here == 'dashboard' }}">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>
+    <span>Home</span></a>
+  <a href="{{ url_for('calendar_view') }}" class="{{ 'on' if 'calendar' in here }}">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/></svg>
+    <span>Plan</span></a>
+  <a href="{{ url_for('make_start') }}" class="mk {{ 'on' if here.startswith('make') }}">
+    <span class="ring"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
+    <span>Make</span></a>
+  {# Results is a paid section. A tab that looks ordinary and answers 403 is worse than no tab,
+     so it carries the same padlock the rest of the app uses when a plan cannot open it. #}
+  <a href="{{ url_for('analytics') }}" class="{{ 'on' if 'analytic' in here }}">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-5 4 4 8-9"/></svg>
+    <span>Results{% if plan and "analytics" not in plan["features"] %} 🔒{% endif %}</span></a>
+  <button type="button" onclick="openFinder()" class="tb-more">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
+    <span>More</span></button>
+</nav>
+{% endif %}
 <script>window.__D={"tools":{{ TOOLS|tojson }},"hubnow":{{ (HUB_NOW or "")|tojson }},"vp":{{ VIBE_PALS|tojson }},"client":{{ "true" if role == "client" else "false" }},"app":{{ C.APP_NAME|tojson }},"tour":{{ "true" if (user and ws and request.path == '/app' and not bare and not user['onboarded'] and role not in ('client',)) else "false" }}};</script><script src="{{ url_for('static', filename='app.js') }}?v={{ ASSET_V }}"></script><script src="{{ url_for('static', filename='pw.js') }}" defer></script>{% if C.GA_MEASUREMENT_ID and not (user and ws and not bare) %}<script async src="https://www.googletagmanager.com/gtag/js?id={{ C.GA_MEASUREMENT_ID }}"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag("js",new Date());gtag("config","{{ C.GA_MEASUREMENT_ID }}",{anonymize_ip:true});</script>{% endif %}
 {% include "_chatbot.html" %}
+{% if user and ws %}
+{# The tab bar. Five places, on a phone, instead of a hamburger hiding ten menu sections and the
+   43 pages behind them. Make sits in the middle and raised, because making something is the one
+   thing every visit is for; the other four are places you look at rather than tasks you do,
+   which is the distinction the menu never made. #}
+<nav class="tabbar" aria-label="Main">
+  {% set here = request.endpoint or "" %}
+  <a href="{{ url_for('dashboard') }}" class="{{ 'on' if here == 'dashboard' }}">
+    <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>Home</a>
+  <a href="{{ url_for('calendar_view') }}" class="{{ 'on' if 'calendar' in here }}">
+    <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/></svg>Plan</a>
+  <a href="{{ url_for('make_start') }}" class="mk-tab">
+    <span class="ring"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>Make</a>
+  {# Padlocked when the plan cannot open it, like every other link in the app. A tab that looks
+     ordinary and answers 403 is the thing test_no_page_hides_a_locked_door_behind_an_ordinary_link
+     exists to prevent, and it caught this one. #}
+  <a href="{{ url_for('analytics') }}" class="{{ 'on' if here in ('analytics', 'report') }}">
+    <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-5 4 4 8-9"/></svg>Results{% if 'analytics' not in plan['features'] %} 🔒{% endif %}</a>
+  <a href="#" onclick="var b=document.getElementById('debFab');if(b)b.click();return false">
+    <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 1 1-3.2-6.4"/><circle cx="9" cy="11" r="1.1" fill="currentColor"/><circle cx="14" cy="11" r="1.1" fill="currentColor"/><path d="M9 15q3 2 6 0"/></svg>Deb</a>
+</nav>
+{% endif %}
 {% block scripts %}{% endblock %}<script>function tickTask(b){var row=b.closest('.tdrow');b.classList.add('on');var f=new URLSearchParams();f.set('value',b.dataset.val||'Done');f.set('csrf_token',window.CSRF||'');fetch('/m/'+(b.dataset.key||'tasks')+'/'+b.dataset.tid+'/status',{method:'POST',body:f,headers:{'X-Requested-With':'fetch'}}).then(function(){row.classList.add('done');if(b.dataset.key==='content_items'&&window.confetti)confetti();setTimeout(function(){row.style.display='none'},700);}).catch(function(){b.classList.remove('on');});}</script>
 {% if user and user["email"].endswith("@demo.debut.invalid") %}<div id="demoSheet" class="demosheet" hidden role="dialog" aria-label="Make your own"><button type="button" class="ds-x" aria-label="Close" onclick="this.parentNode.hidden=true">×</button><b>Want to do that for real?</b><span>This demo is read-only. Your own free workspace takes about a minute.</span><a class="btn sm" href="{{ url_for('auth.signup') }}">Sign up free</a></div>
 <script>(function(){var sh=document.getElementById("demoSheet");if(!sh)return;function show(){sh.hidden=false}

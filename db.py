@@ -136,7 +136,10 @@ EXTRA_COLUMNS = {
                       ("pay_ref", "TEXT DEFAULT ''"), ("paid_at", "TEXT DEFAULT ''")],
 }
 EXTRA_COLUMNS["chat_messages"] = [("channel_id", "INTEGER DEFAULT 0"), ("reply_to", "INTEGER DEFAULT 0"), ("ref", "TEXT DEFAULT ''"), ("file", "TEXT DEFAULT ''"), ("file_name", "TEXT DEFAULT ''"), ("pinned", "INTEGER DEFAULT 0")]
-EXTRA_COLUMNS["workspaces"] = EXTRA_COLUMNS["workspaces"] + [("review_url", "TEXT DEFAULT ''"), ("lang", "TEXT DEFAULT 'en'")]
+# pal: the workspace's colour scheme. It lives on the WORKSPACE, not the person, because a
+# brand is one thing a team shares - with it per-user, a teammate who had once picked a
+# vibe went on seeing their own colours and never saw the brand at all.
+EXTRA_COLUMNS["workspaces"] = EXTRA_COLUMNS["workspaces"] + [("review_url", "TEXT DEFAULT ''"), ("lang", "TEXT DEFAULT 'en'"), ("pal", "TEXT DEFAULT ''")]
 EXTRA_COLUMNS["users"] = EXTRA_COLUMNS["users"] + [("tone", "TEXT DEFAULT 'chill'")]      # tone of voice: chill / normal / corporate
 EXTRA_COLUMNS["workspaces"] = EXTRA_COLUMNS["workspaces"] + [("bio", "TEXT DEFAULT ''")]      # link-in-bio page settings (JSON)
 EXTRA_COLUMNS["reminders"] = [("repeat", "TEXT DEFAULT ''"), ("by_user", "INTEGER DEFAULT 0")]      # '', daily, weekly

@@ -43,14 +43,14 @@ HUBS = [
         ("🧲 Leads", "m_list", {"key": "leads"}, ["/bio"], None),
         ("🤝 Clients", "m_list", {"key": "clients"}, [], None),
         ("⭐ Reviews", "bio.reviews", {}, [], "mgr")]),
-    dict(key="results", icon="📈", label="Results & Insights", lv=2, tabs=[
+    dict(key="results", icon="📈", label="Results & Insights", lv=2, feat="analytics", tabs=[
         ("📈 Numbers", "analytics", {}, ["/m/kpis"], None),
         ("🎯 Results log", "m_list", {"key": "kpis"}, [], "hid"),
         ("📑 Report", "report", {}, ["/report"], "rep"),
         ("🎁 Wrapped", "deb.wrapped", {}, [], None),
         ("🏷️ Trackable links", "utm", {}, ["/utm"], None),
         ("🔎 Search keywords", "m_list", {"key": "keywords"}, [], None)]),
-    dict(key="people", icon="🤳", label="Influencers & PR", lv=3, tabs=[
+    dict(key="people", icon="🤳", label="Influencers & PR", lv=3, feat="influencers", tabs=[
         ("🤳 Influencers", "m_list", {"key": "influencers"}, ["/outreach"], None),
         ("🔭 Find influencers", "discover", {}, [], None),
         ("📰 PR & media", "m_list", {"key": "pr_contacts"}, [], None),

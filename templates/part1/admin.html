@@ -23,7 +23,8 @@
 <td style="white-space:nowrap"><form method="post" action="{{ url_for('admin.support', wid=r['id']) }}" style="display:inline"><button class="btn sm">Open (read-only)</button></form>
 <form method="post" action="{{ url_for('admin.act', wid=r['id']) }}" style="display:inline"><input type="hidden" name="action" value="extend"><button class="btn ghost sm">+14d trial</button></form>
 <form method="post" action="{{ url_for('admin.act', wid=r['id']) }}" style="display:inline-flex;gap:4px"><input type="hidden" name="action" value="set_plan"><select name="plan" style="width:auto">{% for k in plans if k != 'trial' %}<option>{{ k }}</option>{% endfor %}</select><button class="btn ghost sm">Set plan</button></form></td></tr>{% endfor %}</table>
-<h3 style="margin-top:22px">Users</h3>
+<h3 style="margin-top:22px">Users <a class="btn ghost sm" href="{{ url_for('admin.people_csv') }}" style="font-weight:600;margin-left:10px">Download all as CSV</a></h3>
+<p class="muted" style="margin:4px 0 8px">The table below shows the most recent; the CSV has everyone, with the workspace, industry and when they were last active. Real addresses — keep it as carefully as you would want yours kept.</p>
 <table><tr><th>Name</th><th>Email</th><th>Verified</th><th>Workspaces</th><th>Last login</th><th></th></tr>
 {% for u in users %}<tr><td>{{ u['name'] }}</td><td>{{ u['email'] }}</td><td>{{ '✓' if u['email_verified'] else '—' }}</td><td>{{ u['n_ws'] }}</td><td class="tag">{{ (u['last_login'] or '—')|string|truncate(16, True, '') }}</td>
 <td>{% if not u['email_verified'] %}<form method="post" action="{{ url_for('admin.verify_user', uid=u['id']) }}"><button class="btn ghost sm">Mark verified</button></form>{% endif %}</td></tr>{% endfor %}</table>

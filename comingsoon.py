@@ -25,6 +25,13 @@ ITEMS = [
          why="This one costs money per use, so it is switched off until we know people want it "
              "enough to pay for it. The built-in templates are not placeholders — they are the "
              "same structures, written by hand."),
+    dict(key="custom_deck", icon="🎯", label="A launch plan built for you, by hand",
+         what="You tell us what you are launching, we write the whole plan around your brand "
+              "\u2014 your colours, your products, your dates \u2014 and it lands in your calendar "
+              "ready to post.",
+         why="This is a person's time, not a button, so it will cost something when it opens. "
+             "Right now you can request one and we will do it free while we work out what it "
+             "is worth. The ready-made plans in the app stay free either way."),
     dict(key="plans", icon="💳", label="Paid plans",
          what="Bigger limits, more team members, and the things above.",
          why="Nothing is for sale yet. While we are testing, everything is free and unlimited, "

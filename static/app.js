@@ -258,8 +258,8 @@ function openVibes(btn){
   var m=document.getElementById("vibeMenu");
   if(m){var open=!m.hidden;m.hidden=open;if(btn&&btn.setAttribute)btn.setAttribute("aria-expanded",open?"false":"true");if(!open){markVibe();vmRows();}return;}
   m=document.createElement("div");m.id="vibeMenu";m.className="vibemenu";m.setAttribute("role","dialog");m.setAttribute("aria-label","Pick your vibe");
-  var h='<div class="vm-head"><b>Pick your vibe</b><button type="button" class="vm-x" aria-label="Close" onclick="openVibes()">✕</button></div><div class="vm-row"><button type="button" class="vm-tog" id="vmTheme" aria-label="Switch between light and dark mode" onclick="toggleTheme();vmRows()"></button><button type="button" class="vm-tog" id="vmSnd" aria-label="Turn sounds on or off" onclick="toggleSound();vmRows()"></button></div><p class="vm-sub">Two colours, your whole app. Works in light and dark.</p>';
-  h+='<button type="button" class="vm-auto" data-k="auto" onclick="setVibe(\'auto\')"><i class="vm-sw vm-auto-sw"></i> Auto <small>your workspace colours</small></button>';
+  var h='<div class="vm-head"><b>Pick your vibe</b><button type="button" class="vm-x" aria-label="Close" onclick="openVibes()">✕</button></div><div class="vm-row"><button type="button" class="vm-tog" id="vmTheme" aria-label="Switch between light and dark mode" onclick="toggleTheme();vmRows()"></button><button type="button" class="vm-tog" id="vmSnd" aria-label="Turn sounds on or off" onclick="toggleSound();vmRows()"></button></div><p class="vm-sub">Two colours, your whole app, for everyone on the team. Works in light and dark.</p>';
+  h+='<button type="button" class="vm-auto" data-k="auto" onclick="setVibe(\'auto\')"><i class="vm-sw vm-auto-sw"></i> Auto <small>Debut\'s colours, or your brand if you set one</small></button>';
   [["rich","Rich and deep"],["soft","Soft and light"]].forEach(function(t){
     h+='<div class="vm-h">'+t[1]+'</div><div class="vm-grid">';
     VP.filter(function(p){return p[5]===t[0]}).forEach(function(p){h+='<button type="button" class="vm-b" data-k="'+p[0]+'" aria-label="'+p[1]+' '+t[0]+'" title="'+p[1]+'" onclick="setVibe(\''+p[0]+'\')"><i class="vm-sw" style="background:linear-gradient(135deg,'+p[2]+' 0 50%,'+p[3]+' 50% 100%)"></i><span>'+p[1]+'</span></button>'});
@@ -277,8 +277,22 @@ function setVibe(k){
 }
 function ico(n){return '<i class="ic ic-'+n+'" aria-hidden="true"></i>';}
 function inApp(){return !document.body.classList.contains("pub");}
-function setThemeIcon(){var d=document.documentElement.getAttribute("data-theme")==="dark";document.querySelectorAll(".tb-theme").forEach(function(x){x.innerHTML=inApp()?(d?"☀️":"🌙"):ico(d?"sun":"moon");});}
-function toggleTheme(){var d=document.documentElement.getAttribute("data-theme")==="dark";if(d)document.documentElement.removeAttribute("data-theme");else document.documentElement.setAttribute("data-theme","dark");try{localStorage.setItem("theme",d?"light":"dark");}catch(e){}setThemeIcon();}
+/* Three modes, not two: auto (follow the device), light, dark. Auto is the DEFAULT, so a
+   phone on night mode opens Debut dark and a laptop in daylight opens it light, with nobody
+   choosing. The old code defaulted everyone to dark and offered no way back to "whatever my
+   device says". */
+function themePref(){try{var t=localStorage.getItem("theme");return (t==="light"||t==="dark")?t:"auto";}catch(e){return "auto";}}
+function prefersDark(){try{return !!(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);}catch(e){return false;}}
+function themeIsDark(){var p=themePref();return p==="auto"?prefersDark():p==="dark";}
+function setThemeIcon(){var p=themePref(),n=(p==="auto"?"auto":(themeIsDark()?"sun":"moon"));
+var lbl=(p==="auto"?"Theme: automatic, following your device. Tap for light.":(p==="dark"?"Dark mode. Tap for automatic.":"Light mode. Tap for dark."));
+document.querySelectorAll(".tb-theme").forEach(function(x){x.innerHTML=ico(n);x.setAttribute("title",lbl);x.setAttribute("aria-label",lbl);});}
+function applyTheme(){if(themeIsDark())document.documentElement.setAttribute("data-theme","dark");else document.documentElement.removeAttribute("data-theme");setThemeIcon();}
+function toggleTheme(){var order=["auto","light","dark"],next=order[(order.indexOf(themePref())+1)%3];
+try{if(next==="auto")localStorage.removeItem("theme");else localStorage.setItem("theme",next);}catch(e){}
+applyTheme();}
+try{if(window.matchMedia){var _mq=window.matchMedia("(prefers-color-scheme: dark)"),_onmq=function(){if(themePref()==="auto")applyTheme();};
+if(_mq.addEventListener)_mq.addEventListener("change",_onmq);else if(_mq.addListener)_mq.addListener(_onmq);}}catch(e){}
 function soundOn(){try{return localStorage.getItem("sound")==="on";}catch(e){return false;}}
 function setSndIcon(){document.querySelectorAll(".tb-snd").forEach(function(x){x.innerHTML=inApp()?(soundOn()?"🔊":"🔇"):ico(soundOn()?"vol":"mute");x.setAttribute("aria-pressed",soundOn()?"true":"false");});}
 function toggleSound(){var on=soundOn();try{localStorage.setItem("sound",on?"off":"on");}catch(e){}setSndIcon();if(on&&window.speechSynthesis)speechSynthesis.cancel();else cheer("Sound is on");}
@@ -286,7 +300,7 @@ var _ac=null;
 function chime(){try{var A=window.AudioContext||window.webkitAudioContext;if(!A)return;_ac=_ac||new A();var t=_ac.currentTime;[523.25,659.25,783.99].forEach(function(f,i){var o=_ac.createOscillator(),g=_ac.createGain();o.type="sine";o.frequency.value=f;g.gain.setValueAtTime(0.0001,t+i*0.09);g.gain.exponentialRampToValueAtTime(0.18,t+i*0.09+0.02);g.gain.exponentialRampToValueAtTime(0.0001,t+i*0.09+0.35);o.connect(g);g.connect(_ac.destination);o.start(t+i*0.09);o.stop(t+i*0.09+0.4);});}catch(e){}}
 var CHEERS=["Done. Nice one.","Task complete. Crushed it.","Ticked off. Keep going.","That's a win."];
 function cheer(line){if(!soundOn())return;chime();try{if(window.speechSynthesis&&"SpeechSynthesisUtterance" in window){speechSynthesis.cancel();var u=new SpeechSynthesisUtterance(line||CHEERS[Math.floor(Math.random()*CHEERS.length)]);u.rate=1.05;u.pitch=1.1;u.volume=0.9;speechSynthesis.speak(u);}}catch(e){}}
-setThemeIcon();setSndIcon();
+applyTheme();setSndIcon();
 /* phone gestures: swipe a task right to tick it off */
 (function(){if(!("ontouchstart" in window))return;var row=null,x0=0,y0=0,dx=0;
 document.addEventListener("touchstart",function(e){var r=e.target.closest&&e.target.closest(".trow");if(!r||e.target.closest("a,button,input,select,textarea")||!r.querySelector(".tick")){row=null;return;}row=r;var t=e.touches[0];x0=t.clientX;y0=t.clientY;dx=0;},{passive:true});

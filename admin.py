@@ -1,6 +1,9 @@
 """Platform-owner console (only emails listed in ADMIN_EMAILS)."""
+import csv
 import datetime as dt
-from flask import Blueprint, render_template, request, redirect, url_for, flash, g, abort, session
+import io
+from flask import (Blueprint, Response, render_template, request, redirect, url_for,
+                   flash, g, abort, session)
 import config as C
 import services as S
 import industries as IND
@@ -63,6 +66,38 @@ def launch_metrics():
                 # customer does, in October. So it is said here, early and plainly.
                 festivals_last_year=FEST.LAST_YEAR, festivals_missing=FEST.missing_years(t.isoformat()),
                 festivals_left=len(FEST.between(t.isoformat(), f"{FEST.LAST_YEAR}-12-31")))
+
+
+@bp.route("/people.csv")
+def people_csv():
+    """Everyone who has signed up, as a CSV.
+
+    The console lists people on screen, but a list you can only read is not a list you can use -
+    writing back to the first fifty people who tried a prelaunch app means having their
+    addresses somewhere you can sort and tick off. Behind the same platform-admin guard as the
+    rest of this console, which is the only place it should ever be.
+
+    Real names and addresses: keep the file as carefully as you would expect someone to keep
+    yours, and do not send to it anything those people did not sign up to hear.
+    """
+    rows = q("SELECT u.email, u.name, u.email_verified, u.created_at, "
+             "w.name AS ws, w.industry, w.created_at AS ws_created, "
+             "(SELECT MAX(created_at) FROM audit_log a WHERE a.workspace_id=w.id) AS last_seen "
+             "FROM users u "
+             "LEFT JOIN memberships m ON m.user_id=u.id "
+             "LEFT JOIN workspaces w ON w.id=m.workspace_id "
+             "ORDER BY u.id DESC")
+    out = io.StringIO()
+    wr = csv.writer(out)
+    wr.writerow(["email", "name", "verified", "signed_up", "workspace", "industry",
+                 "workspace_created", "last_active"])
+    for r in rows:
+        wr.writerow([r["email"], r["name"] or "", "yes" if r["email_verified"] else "no",
+                     str(r["created_at"] or "")[:19], r["ws"] or "", r["industry"] or "",
+                     str(r["ws_created"] or "")[:19], str(r["last_seen"] or "")[:19]])
+    S.audit("export_people", f"{len(rows)} row(s)")
+    return Response(out.getvalue(), mimetype="text/csv", headers={
+        "Content-Disposition": f'attachment; filename="debut-people-{S.today().isoformat()}.csv"'})
 
 
 @bp.route("/feedback")

@@ -438,3 +438,31 @@ def test_the_price_answers_and_the_check_in_are_readable_back(app, monkeypatch):
     rows = dict(zip(C.PRICE_BANDS, [None] * len(C.PRICE_BANDS)))
     assert len(rows) >= 2
     assert "2</b>" in money, "two people on one band should count as two"
+
+
+def test_the_signup_list_downloads_and_only_for_the_platform_owner(app, monkeypatch):
+    """Reading addresses off a screen is not a list you can write back to.
+
+    And because this is every real address the app holds, the test that matters is the one
+    that proves an ordinary signed-in customer cannot fetch it.
+    """
+    pre(monkeypatch)
+    monkeypatch.setattr(C, "ADMIN_EMAILS", ["boss3@x.com"])
+    monkeypatch.setattr(C, "REQUIRE_ADMIN_2FA", False)
+
+    nosy = signup(app, "nosy@x.com", ws="Nosy Co")
+    assert nosy.get("/admin/people.csv").status_code == 404, \
+        "an ordinary customer could download every address in the app"
+
+    signup(app, "member@x.com", ws="Member Co")
+    boss = signup(app, "boss3@x.com", ws="Boss3 Co")
+    dbx(app, "UPDATE users SET email_verified=1, totp_on=1 WHERE email='boss3@x.com'")
+    r = boss.get("/admin/people.csv")
+    assert r.status_code == 200
+    assert "text/csv" in r.headers["Content-Type"]
+    assert "attachment" in r.headers["Content-Disposition"]
+
+    body = r.data.decode()
+    assert body.splitlines()[0].startswith("email,name,verified,signed_up")
+    assert "member@x.com" in body and "Member Co" in body
+    assert "nosy@x.com" in body

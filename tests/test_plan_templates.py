@@ -110,3 +110,33 @@ def test_one_workspace_cannot_see_anothers_plans(app):
     assert "Asha private cafe plan" not in b.get("/m/gtm_plans").data.decode()
     assert dbq(app, "SELECT COUNT(*) c FROM gtm_plans WHERE workspace_id=?",
                (wid_of(app, "pt6b@x.com"),), one=True)["c"] == 0
+
+
+def test_every_campaign_tag_has_a_place_in_the_order():
+    """A tag missing from TAG_ORDER is filed under a heading at the bottom, in dict order.
+
+    Caught two new templates tagged "Routine" and "Growth" that nothing had a slot for, and a
+    "Festival" that should have been the existing "Festive" -- which would have drawn two
+    near-identical headings on the same page.
+    """
+    import playbooks as P
+    tags = {p["tag"] for p in P.PLAYBOOKS}
+    missing = sorted(tags - set(P.TAG_ORDER))
+    assert not missing, "tags with no place in TAG_ORDER: " + ", ".join(missing)
+    # and no two headings that differ only by a letter
+    low = [t.lower().rstrip("s") for t in tags]
+    assert len(set(low)) == len(low), f"near-duplicate tag names: {sorted(tags)}"
+
+
+def test_every_campaign_template_is_complete_and_dated():
+    import playbooks as P
+    need = {"key", "icon", "title", "tag", "desc", "anchor", "items"}
+    for p in P.PLAYBOOKS:
+        assert need.issubset(p), f"{p.get('key')} is missing fields"
+        assert p["items"], f"{p['key']} has no items"
+        for it in p["items"]:
+            assert len(it) == 5, f"{p['key']}: an item is not (offset, type, title, channel, extra)"
+            assert isinstance(it[0], int), f"{p['key']}: offset is not a whole number of days"
+            assert it[1] in ("post", "task"), f"{p['key']}: unknown item type {it[1]!r}"
+            assert it[2].strip(), f"{p['key']}: an item has no title"
+    assert len({p["key"] for p in P.PLAYBOOKS}) == len(P.PLAYBOOKS), "duplicate template keys"

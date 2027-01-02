@@ -3655,9 +3655,9 @@ def test_plan_cards_show_only_what_each_step_adds(app):
     import config as C
     cards = {c["key"]: c for c in C.plan_cards()}
     assert [c["key"] for c in C.plan_cards()] == ["free", "creator", "starter", "team", "agency"]
-    assert cards["starter"]["base"] == "Spark" and "KPI tracking & analytics" in cards["starter"]["adds"]
+    assert cards["starter"]["base"] == "Spark" and "Results & Insights: numbers, reports and trackable links" in cards["starter"]["adds"]
     assert cards["agency"]["hidden"] is True and cards["team"]["hidden"] is False
-    assert "KPI tracking & analytics" not in cards["team"]["adds"]            # already in Starter, so Team does not repeat it
+    assert "Results & Insights: numbers, reports and trackable links" not in cards["team"]["adds"]            # already in Starter, so Team does not repeat it
     assert "Content Ops: creator network, orders, invoices" in cards["team"]["adds"] and cards["team"]["popular"] is True
     # billing mode compares against the customer's CURRENT plan, so Agency from Free lists everything it adds
     from_free = {c["key"]: c for c in C.plan_cards("free")}
@@ -3678,7 +3678,10 @@ def test_unlock_page_explains_the_benefit_and_keeps_a_way_back(app):
     finally:
         C.PLANS["trial"]["features"] = C.PLANS["trial"]["features"] | {"analytics"}
     page = r.data.decode()
-    assert r.status_code == 403 and "KPI tracking &amp; analytics is one step up" in page and "Upgrade to Starter" in page and "Back to my work" in page
+    # one name in the sidebar and on the page that explains the lock; it used to say
+    # "KPI tracking & analytics" here and "Results & Insights" in the nav
+    assert r.status_code == 403 and "Results &amp; Insights is one step up" in page \
+        and "Upgrade to Starter" in page and "Back to my work" in page
     assert "₹999" in page
 
 
@@ -4838,11 +4841,19 @@ def test_ai_remembers_brand_voice_and_language(app, monkeypatch):
     assert "warm and cheeky" in seen["p"]      # saved, so the next request does not need it again
 
 
-def test_page_titles_are_plain_words_and_app_opens_dark(app):
+def test_page_titles_are_plain_words_and_the_app_follows_the_device_theme(app):
+    """The app used to force dark on everyone. It follows the device now.
+
+    Someone opening Debut at noon on a laptop in light mode got a dark app and had to go
+    looking for the switch. Auto is the default; an explicit light or dark the person chose
+    still wins, which is what the inline script has to get right before first paint.
+    """
     o = signup(app, "title@x.com")
     p = o.get("/calendar").data.decode()
-    assert "<h1>Content calendar</h1>" in p and "📅 Content" not in p
-    assert 'if(!t)t="dark"' in p
+    assert "<h1>Content calendar</h1>" in p and "\U0001f4c5 Content" not in p
+    assert "prefers-color-scheme: dark" in p, "the pre-paint script no longer reads the device"
+    assert 't==="light"' in p and 't==="dark"' in p, "an explicit choice must still win"
+    assert 'if(!t)t="dark"' not in p, "dark is still being forced on everyone"
     assert "vmTheme" in p and "bold.css" in p
 
 

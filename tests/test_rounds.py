@@ -1793,3 +1793,65 @@ def test_with_a_mail_server_the_banner_says_resend(app, monkeypatch):
     page = o.get("/app").data.decode()
     assert "verifyBanner" in page and "Resend link" in page
     assert "Show me the link" not in page
+
+
+def test_the_make_flow_asks_one_question_per_screen_and_lands_a_real_item(app):
+    """Making one post used to mean knowing to visit four separate places.
+
+    Brand & Ideas, then Moodboards, then Create studio, then Calendar - four destinations out
+    of 43 behind the menu, in an order nothing told you. This walks the same four things as one
+    flow and checks a real calendar item comes out of the far end.
+    """
+    o = signup(app, "mkflow@x.com")
+    first = o.get("/make", follow_redirects=True).data.decode()
+    assert 'name="idea"' in first, "no ideas offered"
+    assert "Step 1 of 4" in first
+
+    o.post("/make/idea", data={"idea": "0"}, follow_redirects=True)
+    assert "How should it look" in o.get("/make/look").data.decode()
+    o.post("/make/look", data={"look": "brand"}, follow_redirects=True)
+    o.post("/make/words", data={"title": "Inside the unit", "caption": "A minute on the floor."},
+           follow_redirects=True)
+    assert "When does it go out" in o.get("/make/when").data.decode()
+    done = o.post("/make/when", data={"when": "tomorrow"}, follow_redirects=True).data.decode()
+    assert "Scheduled for" in done
+
+    assert "Inside the unit" in o.get("/m/content_items").data.decode(), \
+        "the flow finished but nothing reached the calendar"
+
+
+def test_every_step_of_the_make_flow_offers_a_way_out(app):
+    """A flow is a gift the first five times and a cage the fiftieth.
+
+    Someone who posts daily must never be walked through four screens to reach the studio.
+    """
+    o = signup(app, "mkskip@x.com")
+    o.get("/make", follow_redirects=True)
+    o.post("/make/idea", data={"idea": "1"}, follow_redirects=True)
+    o.post("/make/look", data={"look": "dark"}, follow_redirects=True)
+    for step in ("idea", "look", "words", "when"):
+        page = o.get("/make/" + step).data.decode()
+        assert "/studio" in page, f"step {step} traps you in the flow"
+        assert "straight to the studio" in page
+
+
+def test_landing_mid_flow_with_nothing_chosen_goes_back_to_the_start(app):
+    """Deep-linking to step three with an empty session used to render a post with no title."""
+    o = signup(app, "mkmid@x.com")
+    r = o.get("/make/words", follow_redirects=False)
+    assert r.status_code == 302 and "/make/idea" in r.headers["Location"]
+
+
+def test_the_tab_bar_is_there_and_points_somewhere_real(app):
+    """Five tabs instead of a hamburger hiding ten sections.
+
+    A hamburger is what makes an app read as a website. Each tab has to resolve to a route
+    that exists - a tab that 404s is worse than no tab.
+    """
+    o = signup(app, "tabs2@x.com")
+    b = o.get("/app").data.decode()
+    assert 'class="tabbar"' in b
+    for label in ("Home", "Plan", "Make", "Results", "More"):
+        assert f"<span>{label}</span>" in b, f"no {label} tab"
+    for path in ("/app", "/calendar", "/make", "/analytics"):
+        assert o.get(path, follow_redirects=True).status_code == 200, f"{path} does not load"

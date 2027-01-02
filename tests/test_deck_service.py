@@ -18,9 +18,13 @@ import pytest
 from conftest import signup, dbq, dbx, wid_of
 
 
-def service(monkeypatch, on=True, price=None):
+def service(monkeypatch, on=True, price=None, requests=True):
     monkeypatch.setattr(C, "DECK_SERVICE", on)
     monkeypatch.setattr(C, "LAUNCH_DECK_MODE", "service" if on else "auto")
+    # The "built for you" form ships CLOSED (config: DECK_REQUESTS=0) because a person has to
+    # answer it. Tests of the request flow are testing what happens when it is open, so they
+    # open it; the test that the closed page is right sets it back to False itself.
+    monkeypatch.setattr(C, "DECK_REQUESTS", requests)
     if price is not None:
         monkeypatch.setattr(C, "DECK_PRICE", price)
 
@@ -61,7 +65,13 @@ def test_service_mode_swaps_the_builder_for_templates_and_a_form(app, monkeypatc
     o = signup(app, "dsv-svc@x.com")
     page = o.get("/launch-deck").data.decode()
     assert "Build my deck" not in page                   # the self-serve generator is gone
-    assert "Use this" in page and f"\u20b9{C.DECK_PRICE}" in page
+    assert "Use this" in page
+    # With DECK_PRICE at 0 the plan is free and the page says nothing about money at all;
+    # with a price set it has to say the amount rather than leave it to be discovered.
+    if C.DECK_PRICE:
+        assert f"\u20b9{C.DECK_PRICE}" in page
+    else:
+        assert "\u20b90" not in page, "a free plan should not advertise a price of zero"
     assert C.DECK_SLA in page                            # the promise is shown, not implied
     assert "Diwali campaign" in page and "Christmas gifting" in page
 
@@ -648,3 +658,45 @@ def test_the_pricing_card_describes_the_mode_actually_in_force(app, monkeypatch)
     labels = dict(C.feature_labels())
     assert "built for you" in labels["launch_deck"] and C.DECK_SLA in labels["launch_deck"]
     assert "Complete Launch Deck" not in labels["launch_deck"]
+
+
+def test_the_plans_can_be_searched_by_name(app, monkeypatch):
+    """Twenty-eight cards is too many to scan for "Diwali".
+
+    The filter chips narrow by kind, which does not help when you know the name but not the
+    kind it was filed under.
+    """
+    service(monkeypatch)
+    o = signup(app, "find@x.com")
+    p = o.get("/launch-deck").data.decode()
+    assert 'id="tplFind"' in p, "no search box on the launch plans"
+    assert 'type="search"' in p
+    assert 'aria-label="Search plans by name"' in p, "the box is unlabelled for a screen reader"
+    assert 'id="tplNone"' in p, "nothing tells you when a search matches nothing"
+    # it must filter the cards, not just the group headings
+    assert ".tpl-card" in p and "list.hidden" in p
+
+
+def test_the_built_for_you_form_is_closed_until_someone_can_answer_it(app, monkeypatch):
+    """A person builds these by hand, so the form is only honest when somebody is ready.
+
+    A request form nobody picks up is worse than no form: it takes a real intention from a
+    real customer and drops it. Closed, the page says coming soon and keeps the "I want this"
+    button, which records the same interest without promising anything back in 60 minutes.
+    """
+    service(monkeypatch)
+    monkeypatch.setattr(C, "DECK_PRICE", 0)
+
+    monkeypatch.setattr(C, "DECK_REQUESTS", False)
+    o = signup(app, "shut@x.com", ws="Shut Co")
+    shut = o.get("/launch-deck").data.decode()
+    assert "Send this to us" not in shut, "the form is open with nobody to answer it"
+    assert "Coming soon" in shut and "custom_deck" in shut, "no way left to say you want it"
+    assert C.DECK_SLA not in shut, "a turnaround is still being promised"
+    assert shut.count('class="card tpl-card"') > 25, "the ready-made plans went with it"
+
+    monkeypatch.setattr(C, "DECK_REQUESTS", True)
+    o2 = signup(app, "open@x.com", ws="Open Co")
+    now = o2.get("/launch-deck").data.decode()
+    assert "Send this to us" in now and C.DECK_SLA in now
+    assert now.count('class="card tpl-card"') > 25

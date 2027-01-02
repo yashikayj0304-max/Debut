@@ -504,7 +504,13 @@ def create_app(config=None, init=True, database_url=None):
                         continue
                     _seen.add(vis)
                     path = href.split("?")[0]
-                    _locked = bool(_label_of.get(vis, "").endswith("🔒") or (ep == "team_hub" and "group" not in g.plan["features"]))
+                    # A section tied to one paid feature locks WHOLE. Results & Insights used to
+                    # half-open: Numbers and Report carried a padlock, Wrapped and Trackable
+                    # links did not, so the section looked available, and you found out which
+                    # half you had by tapping. Either the section is yours or it is not.
+                    _hub_shut = bool(hb.get("feat")) and hb["feat"] not in g.plan["features"]
+                    _locked = bool(_hub_shut or _label_of.get(vis, "").endswith("🔒")
+                                   or (ep == "team_hub" and "group" not in g.plan["features"]))
                     tabs.append(dict(ek=(ep, kw.get("key")), more=(ep, kw.get("key")) in MORE_TABS, label=lbl + (" 🔒" if _locked else ""), href=href, paths=[path] + extra, on=False, locked=_locked))
                 for glabel, members in GROUPS:      # one tab per kind of page; a small switch moves between the pages
                     have = [t for m in members for t in tabs if t["ek"] == m]
